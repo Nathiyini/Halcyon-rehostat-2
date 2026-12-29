@@ -17,6 +17,7 @@
   const dischargeBtn = document.getElementById("dischargeBtn");
   const chargePctEl = document.getElementById("chargePct");
   const pauseBtn = document.getElementById("pauseBtn");
+  const restartBtn = document.getElementById("restartBtn");
   const muteBtn = document.getElementById("muteBtn");
 
   // Overlays & Menu Buttons
@@ -30,6 +31,7 @@
   const howToBtn = document.getElementById("howToBtn");
   const backToMenuBtn = document.getElementById("backToMenuBtn");
   const resumeOrRetryBtn = document.getElementById("resumeOrRetryBtn");
+  const restartLevelBtn = document.getElementById("restartLevelBtn");
   const returnMenuBtn = document.getElementById("returnMenuBtn");
   const lvlBtns = document.querySelectorAll(".lvl-btn");
 
@@ -1714,6 +1716,17 @@
   });
 
   pauseBtn.addEventListener("click", togglePause);
+
+  restartBtn.addEventListener("click", () => {
+    if (state.mode === "menu") return;
+    ensureAudio();
+    resetGame(state.level);
+  });
+
+  restartLevelBtn.addEventListener("click", () => {
+    ensureAudio();
+    resetGame(state.level);
+  });
 
   muteBtn.addEventListener("click", () => {
     muted = !muted;
