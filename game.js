@@ -10,6 +10,7 @@
   const timerEl = document.getElementById("timerVal");
   const stabilityBar = document.getElementById("stabilityBar");
   const healthBar = document.getElementById("healthBar");
+  const energyBar = document.getElementById("energyBar");
   const ohmsEl = document.getElementById("ohmsVal");
   const targetEl = document.getElementById("targetVal");
   const slider = document.getElementById("rheostatSlider");
@@ -133,6 +134,7 @@
       radius: 18,
       tilt: 0,
       hp: 100,
+      energy: 100,
       invuln: 0,
       shieldTimer: 0,
       shieldCooldown: 0,
@@ -350,6 +352,7 @@
     state.player.vy = 0;
     state.player.tilt = 0;
     state.player.hp = 100;
+    state.player.energy = 100;
     state.player.invuln = 0;
     state.player.shieldTimer = 0;
     state.player.shieldCooldown = 0;
@@ -413,6 +416,11 @@
     if (state.mode !== "playing") return;
     const p = state.player;
     if (p.shieldCooldown <= 0 && p.shieldTimer <= 0) {
+      if (p.energy < 30) {
+        spawnPopup(p.x, p.y - 16, "LOW ENERGY", "#ffb84d");
+        return;
+      }
+      p.energy -= 30;
       p.shieldTimer = 3.0;
       p.shieldCooldown = 8.0;
       spawnParticles(p.x, p.y, "#34f5a8", 14);
@@ -425,6 +433,11 @@
     if (state.mode !== "playing") return;
     const p = state.player;
     if (p.dashCooldown <= 0) {
+      if (p.energy < 20) {
+        spawnPopup(p.x, p.y - 16, "LOW ENERGY", "#ffb84d");
+        return;
+      }
+      p.energy -= 20;
       let dx = (state.keys.right ? 1 : 0) - (state.keys.left ? 1 : 0);
       let dy = (state.keys.down ? 1 : 0) - (state.keys.up ? 1 : 0);
       if (dx === 0 && dy === 0) dx = 1;
@@ -474,6 +487,8 @@
     stabilityBar.classList.toggle("low", state.stability < 35);
     healthBar.style.width = `${Math.max(0, state.player.hp)}%`;
     healthBar.classList.toggle("low", state.player.hp < 35);
+    energyBar.style.width = `${Math.max(0, state.player.energy)}%`;
+    energyBar.classList.toggle("low", state.player.energy < 25);
     ohmsEl.textContent = `${Math.round(state.resistance)} Ω`;
 
     const nextPulse = state.pulses.find((p) => !p.resolved);
@@ -650,7 +665,8 @@
       }
     }
 
-    // Update ability timers
+    // Update ability timers & passive energy regen
+    p.energy = Math.min(100, p.energy + 4 * dt);
     if (p.shieldTimer > 0) p.shieldTimer = Math.max(0, p.shieldTimer - dt);
     if (p.shieldCooldown > 0) p.shieldCooldown = Math.max(0, p.shieldCooldown - dt);
     if (p.dashCooldown > 0) p.dashCooldown = Math.max(0, p.dashCooldown - dt);
@@ -786,6 +802,7 @@
           state.score += pts;
           state.charge = Math.min(100, state.charge + 30);
           state.stability = Math.min(100, state.stability + 5);
+          p.energy = Math.min(100, p.energy + 50);
           spawnParticles(orb.x, orb.y, "#f472b6", 18);
           spawnPopup(orb.x, orb.y - 10, `+${pts} QUANTUM`, "#f472b6");
           playTone(880, 0.14, "triangle", 0.08);
@@ -793,8 +810,9 @@
           const pts = 75 * state.combo;
           state.score += pts;
           state.charge = Math.min(100, state.charge + 14);
+          p.energy = Math.min(100, p.energy + 25);
           spawnParticles(orb.x, orb.y, "#38e8ff", 12);
-          spawnPopup(orb.x, orb.y - 10, `+${pts}`, "#38e8ff");
+          spawnPopup(orb.x, orb.y - 10, `+${pts} +25E`, "#38e8ff");
           playTone(680, 0.09, "sine", 0.07);
         }
         state.orbs.splice(i, 1);
