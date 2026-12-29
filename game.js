@@ -187,6 +187,7 @@
     state.pulses = [];
     state.orbs = [];
     state.particles = [];
+    state.popups = [];
     state.shake = 0;
     state.flashTimer = 0;
     loadLevel(1);
@@ -272,7 +273,12 @@
   }
 
   function updateHUD() {
+    if (state.score > state.highScore) {
+      state.highScore = Math.floor(state.score);
+      localStorage.setItem("halcyon_high_score", String(state.highScore));
+    }
     scoreEl.textContent = String(Math.floor(state.score)).padStart(5, "0");
+    highScoreEl.textContent = String(Math.floor(state.highScore)).padStart(5, "0");
     comboEl.textContent = `x${state.combo}`;
     waveEl.textContent = String(state.wave).padStart(2, "0");
     stabilityBar.style.width = `${Math.max(0, state.stability)}%`;
@@ -443,10 +449,22 @@
       orb.life -= dt;
       const dist = Math.hypot(p.x - orb.x, p.y - orb.y);
       if (dist < p.radius + orb.radius + 4) {
-        state.score += 75 * state.combo;
-        state.charge = Math.min(100, state.charge + 14);
-        spawnParticles(orb.x, orb.y, "#38e8ff", 12);
-        playTone(680, 0.09, "sine", 0.07);
+        if (orb.type === "quantum") {
+          const pts = 250 * state.combo;
+          state.score += pts;
+          state.charge = Math.min(100, state.charge + 30);
+          state.stability = Math.min(100, state.stability + 5);
+          spawnParticles(orb.x, orb.y, "#f472b6", 18);
+          spawnPopup(orb.x, orb.y - 10, `+${pts} QUANTUM`, "#f472b6");
+          playTone(880, 0.14, "triangle", 0.08);
+        } else {
+          const pts = 75 * state.combo;
+          state.score += pts;
+          state.charge = Math.min(100, state.charge + 14);
+          spawnParticles(orb.x, orb.y, "#38e8ff", 12);
+          spawnPopup(orb.x, orb.y - 10, `+${pts}`, "#38e8ff");
+          playTone(680, 0.09, "sine", 0.07);
+        }
         state.orbs.splice(i, 1);
       } else if (orb.life <= 0) {
         state.orbs.splice(i, 1);
@@ -507,6 +525,12 @@
       pt.life -= dt;
     }
     state.particles = state.particles.filter((pt) => pt.life > 0);
+
+    for (const pop of state.popups) {
+      pop.y -= 28 * dt;
+      pop.life -= dt;
+    }
+    state.popups = state.popups.filter((pop) => pop.life > 0);
 
     if (state.flashTimer > 0) state.flashTimer -= dt;
     if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 28);
@@ -781,19 +805,21 @@
     ctx.textAlign = "center";
     ctx.fillText("EXIT", ex.x, ex.y + 3);
 
-    // Draw Energy Orbs
+    // Draw Energy Orbs & Quantum Cores
     for (const orb of state.orbs) {
       const oy = orb.y + Math.sin(state.time * 4 + orb.bobOffset) * 4;
+      const isQuantum = orb.type === "quantum";
+      const orbColor = isQuantum ? "#f472b6" : "#38e8ff";
       ctx.save();
-      ctx.shadowColor = "#38e8ff";
-      ctx.shadowBlur = 16;
-      ctx.fillStyle = "#38e8ff";
+      ctx.shadowColor = orbColor;
+      ctx.shadowBlur = isQuantum ? 22 : 16;
+      ctx.fillStyle = orbColor;
       ctx.beginPath();
       ctx.arc(orb.x, oy, orb.radius, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = "#ffffff";
       ctx.beginPath();
-      ctx.arc(orb.x, oy, 4, 0, Math.PI * 2);
+      ctx.arc(orb.x, oy, isQuantum ? 5 : 4, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
@@ -871,6 +897,15 @@
       ctx.beginPath();
       ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
       ctx.fill();
+    }
+
+    // Draw floating score popups
+    for (const pop of state.popups) {
+      ctx.globalAlpha = Math.max(0, pop.life / pop.maxLife);
+      ctx.fillStyle = pop.color;
+      ctx.font = "bold 12px ui-monospace, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(pop.text, pop.x, pop.y);
     }
     ctx.globalAlpha = 1;
     ctx.restore();
