@@ -104,6 +104,7 @@
     hiddenWalls: [],
     switches: [],
     energyPuzzles: [],
+    secretPassages: [],
     checkpoints: [],
     respawnPoint: { x: 80, y: canvas.height / 2 },
     lives: 3,
@@ -155,6 +156,7 @@
     state.collectedKeys = 0;
     state.switches = [];
     state.energyPuzzles = [];
+    state.secretPassages = [];
     state.timedDoors = [];
     state.movingObstacles = [];
     state.dynamicHazards = [];
@@ -235,7 +237,10 @@
       ];
       state.switches = [
         { x: 140, y: 150, radius: 16, active: false, label: "SW1" },
-        { x: 390, y: 410, radius: 16, active: false, label: "SW2" },
+        { x: 390, y: 410, radius: 16, active: false, label: "T-SW", timed: true, duration: 12.0, timer: 0 },
+      ];
+      state.secretPassages = [
+        { x1: 110, y: 430, x2: 520, y2: 130, radius: 16, cooldown: 0 },
       ];
       state.energyPuzzles = [
         { x: 610, y: 175, radius: 22, targetOhms: 75, band: 10, solved: false },
@@ -291,8 +296,11 @@
       ];
       state.switches = [
         { x: 115, y: 140, radius: 15, active: false, label: "SW1" },
-        { x: 290, y: 440, radius: 15, active: false, label: "SW2" },
+        { x: 290, y: 440, radius: 15, active: false, label: "T-SW", timed: true, duration: 14.0, timer: 0 },
         { x: 490, y: 140, radius: 15, active: false, label: "SW3" },
+      ];
+      state.secretPassages = [
+        { x1: 115, y: 430, x2: 650, y2: 130, radius: 16, cooldown: 0 },
       ];
       state.energyPuzzles = [
         { x: 290, y: 130, radius: 20, targetOhms: 25, band: 10, solved: false },
@@ -626,10 +634,40 @@
       }
     }
 
-    // Activate Switches
+    // Secret Passages (linked warp conduits)
+    for (const sp of state.secretPassages) {
+      if (sp.cooldown > 0) sp.cooldown = Math.max(0, sp.cooldown - dt);
+      if (sp.cooldown <= 0) {
+        if (Math.hypot(p.x - sp.x1, p.y - sp.y1) < p.radius + sp.radius) {
+          p.x = sp.x2;
+          p.y = sp.y2;
+          sp.cooldown = 1.2;
+          spawnParticles(p.x, p.y, "#c084fc", 18);
+          spawnPopup(p.x, p.y - 14, "SECRET WARP", "#c084fc");
+          playTone(760, 0.14, "sine", 0.08);
+        } else if (Math.hypot(p.x - sp.x2, p.y - sp.y2) < p.radius + sp.radius) {
+          p.x = sp.x1;
+          p.y = sp.y1;
+          sp.cooldown = 1.2;
+          spawnParticles(p.x, p.y, "#c084fc", 18);
+          spawnPopup(p.x, p.y - 14, "SECRET WARP", "#c084fc");
+          playTone(760, 0.14, "sine", 0.08);
+        }
+      }
+    }
+
+    // Activate Switches (including timed switches)
     for (const sw of state.switches) {
+      if (sw.timed && sw.active) {
+        sw.timer -= dt;
+        if (sw.timer <= 0) {
+          sw.active = false;
+          sw.timer = 0;
+        }
+      }
       if (!sw.active && Math.hypot(p.x - sw.x, p.y - sw.y) < p.radius + sw.radius) {
         sw.active = true;
+        if (sw.timed) sw.timer = sw.duration;
         state.score += 150 * state.combo;
         spawnParticles(sw.x, sw.y, "#34f5a8", 14);
         spawnPopup(sw.x, sw.y - 12, `${sw.label} ON`, "#34f5a8");
@@ -1238,6 +1276,30 @@
       ctx.restore();
     }
 
+    // Draw Secret Passages
+    for (const sp of state.secretPassages) {
+      for (const [px, py] of [[sp.x1, sp.y1], [sp.x2, sp.y2]]) {
+        ctx.save();
+        ctx.shadowColor = "#c084fc";
+        ctx.shadowBlur = 16;
+        ctx.strokeStyle = "#c084fc";
+        ctx.lineWidth = 2.2;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.arc(px, py, sp.radius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = "rgba(192, 132, 252, 0.16)";
+        ctx.fill();
+        ctx.fillStyle = "#c084fc";
+        ctx.font = "bold 8px ui-monospace, monospace";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("WARP", px, py);
+        ctx.restore();
+      }
+    }
+
     // Draw Switches
     for (const sw of state.switches) {
       const swColor = sw.active ? "#34f5a8" : "#ffb84d";
@@ -1255,7 +1317,7 @@
       ctx.font = "bold 10px ui-monospace, monospace";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(sw.label, sw.x, sw.y);
+      ctx.fillText(sw.timed && sw.active ? `${Math.ceil(sw.timer)}s` : sw.label, sw.x, sw.y);
       ctx.restore();
     }
 
