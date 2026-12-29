@@ -98,6 +98,9 @@
     hiddenWalls: [],
     switches: [],
     energyPuzzles: [],
+    checkpoints: [],
+    respawnPoint: { x: 80, y: canvas.height / 2 },
+    lives: 3,
     collectedKeys: 0,
     exitPoint: {
       x: canvas.width - 72,
@@ -144,6 +147,8 @@
     state.energyPuzzles = [];
     state.timedDoors = [];
     state.movingObstacles = [];
+    state.checkpoints = [];
+    state.respawnPoint = { x: 80, y: canvas.height / 2 };
     if (lvl === 1) {
       state.walls = [
         { x: 165, y: 145, w: 22, h: 170 },
@@ -166,6 +171,9 @@
       ];
       state.movingObstacles = [
         { baseX: 560, baseY: 220, x: 560, y: 220, radius: 13, axis: "y", range: 110, speed: 2.3, phase: 0 },
+      ];
+      state.checkpoints = [
+        { x: 420, y: 390, radius: 18, active: false },
       ];
       state.exitPoint = { x: canvas.width - 72, y: 125, radius: 22 };
     } else if (lvl === 2) {
@@ -193,6 +201,9 @@
       ];
       state.movingObstacles = [
         { baseX: 430, baseY: 160, x: 430, y: 160, radius: 14, axis: "x", range: 120, speed: 2.6, phase: 0.5 },
+      ];
+      state.checkpoints = [
+        { x: 420, y: 420, radius: 18, active: false },
       ];
       state.exitPoint = { x: canvas.width - 72, y: canvas.height - 95, radius: 22 };
     } else {
@@ -225,6 +236,9 @@
         { baseX: 540, baseY: 310, x: 540, y: 310, radius: 15, axis: "x", range: 110, speed: 2.8, phase: 0 },
         { baseX: 670, baseY: 260, x: 670, y: 260, radius: 14, axis: "y", range: 110, speed: 2.4, phase: 1.2 },
       ];
+      state.checkpoints = [
+        { x: 390, y: 160, radius: 18, active: false },
+      ];
       state.exitPoint = { x: canvas.width - 72, y: 160, radius: 22 };
     }
   }
@@ -235,6 +249,7 @@
     state.combo = 1;
     state.wave = 1;
     state.stability = 100;
+    state.lives = 3;
     state.charge = 0;
     state.resistance = 50;
     state.displayResistance = 50;
@@ -467,6 +482,17 @@
       }
     }
 
+    // Activate Checkpoints
+    for (const cp of state.checkpoints) {
+      if (!cp.active && Math.hypot(p.x - cp.x, p.y - cp.y) < p.radius + cp.radius) {
+        cp.active = true;
+        state.respawnPoint = { x: cp.x, y: cp.y };
+        spawnParticles(cp.x, cp.y, "#38e8ff", 16);
+        spawnPopup(cp.x, cp.y - 14, "CHECKPOINT", "#38e8ff");
+        playTone(660, 0.14, "sine", 0.08);
+      }
+    }
+
     // Activate Switches
     for (const sw of state.switches) {
       if (!sw.active && Math.hypot(p.x - sw.x, p.y - sw.y) < p.radius + sw.radius) {
@@ -686,10 +712,30 @@
     if (state.flashTimer > 0) state.flashTimer -= dt;
     if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 28);
 
-    if (state.stability <= 0 || p.hp <= 0) {
-      state.stability = Math.max(0, state.stability);
+    if (p.hp <= 0) {
+      if (state.lives > 1) {
+        state.lives -= 1;
+        p.hp = 100;
+        p.x = state.respawnPoint.x;
+        p.y = state.respawnPoint.y;
+        p.vx = 0;
+        p.vy = 0;
+        p.invuln = 1.5;
+        spawnParticles(p.x, p.y, "#38e8ff", 20);
+        spawnPopup(p.x, p.y - 16, `RESPAWN (${state.lives} LEFT)`, "#38e8ff");
+        playTone(480, 0.18, "triangle", 0.09);
+      } else {
+        state.lives = 0;
+        updateHUD();
+        triggerGameOver("DRONE DESTROYED");
+        return;
+      }
+    }
+
+    if (state.stability <= 0) {
+      state.stability = 0;
       updateHUD();
-      triggerGameOver(p.hp <= 0 ? "DRONE DESTROYED" : "CORE DESTABILIZED");
+      triggerGameOver("CORE DESTABILIZED");
       return;
     }
 
@@ -1014,11 +1060,32 @@
       ctx.restore();
     }
 
+    // Draw Checkpoints
+    for (const cp of state.checkpoints) {
+      const cpColor = cp.active ? "#34f5a8" : "#38e8ff";
+      ctx.save();
+      ctx.strokeStyle = cpColor;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.arc(cp.x, cp.y, cp.radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = cp.active ? "rgba(52, 245, 168, 0.2)" : "rgba(56, 232, 255, 0.08)";
+      ctx.fill();
+      ctx.fillStyle = cpColor;
+      ctx.font = "bold 9px ui-monospace, monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(cp.active ? "SAVED" : "CP", cp.x, cp.y);
+      ctx.restore();
+    }
+
     // Level indicator badge on canvas
     ctx.fillStyle = "rgba(56, 232, 255, 0.75)";
     ctx.font = "bold 12px ui-monospace, monospace";
     ctx.textAlign = "left";
-    ctx.fillText(`SECTOR LVL ${String(state.level).padStart(2, "0")}`, 20, 28);
+    ctx.fillText(`SECTOR LVL ${String(state.level).padStart(2, "0")}  |  LIVES: ${state.lives}`, 20, 28);
 
     // Draw Exit Point
     const ex = state.exitPoint;
