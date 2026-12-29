@@ -519,10 +519,17 @@
     }
     updateHUD();
     playTone(740, 0.22, "triangle", 0.1);
-    statusEyebrow.textContent = `SECTOR LVL ${String(state.level).padStart(2, "0")} CLEARED`;
-    statusTitle.textContent = "LEVEL COMPLETE";
-    statusDesc.innerHTML = `Time Bonus: <strong>+${timeBonus}</strong> &bull; Total Score: <strong>${Math.floor(state.score)}</strong>`;
-    resumeOrRetryBtn.textContent = "NEXT LEVEL";
+    if (state.level >= 4) {
+      statusEyebrow.textContent = "ALL SECTORS STABILIZED";
+      statusTitle.textContent = "HALCYON VICTORY";
+      statusDesc.innerHTML = `Time Bonus: <strong>+${timeBonus}</strong> &bull; Final Score: <strong>${Math.floor(state.score)}</strong>`;
+      resumeOrRetryBtn.textContent = "PLAY AGAIN";
+    } else {
+      statusEyebrow.textContent = `SECTOR LVL ${String(state.level).padStart(2, "0")} CLEARED`;
+      statusTitle.textContent = "LEVEL COMPLETE";
+      statusDesc.innerHTML = `Time Bonus: <strong>+${timeBonus}</strong> &bull; Total Score: <strong>${Math.floor(state.score)}</strong>`;
+      resumeOrRetryBtn.textContent = "NEXT LEVEL";
+    }
     showOverlay("status");
   }
 
@@ -1365,6 +1372,17 @@
       ctx.restore();
     }
 
+    // Dark lighting / atmospheric vignette with radial light around Player Drone
+    if (state.mode === "playing" || state.mode === "paused") {
+      const p = state.player;
+      const lightGrad = ctx.createRadialGradient(p.x, p.y, 45, p.x, p.y, 340);
+      lightGrad.addColorStop(0, "rgba(0, 0, 0, 0)");
+      lightGrad.addColorStop(0.55, "rgba(2, 5, 10, 0.38)");
+      lightGrad.addColorStop(1, "rgba(2, 4, 8, 0.82)");
+      ctx.fillStyle = lightGrad;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+
     // Level indicator badge on canvas
     ctx.fillStyle = "rgba(56, 232, 255, 0.75)";
     ctx.font = "bold 12px ui-monospace, monospace";
@@ -1578,15 +1596,19 @@
     if (state.mode === "paused") {
       togglePause();
     } else if (state.mode === "levelcomplete") {
-      state.mode = "playing";
-      loadLevel(state.level + 1);
-      state.player.x = 80;
-      state.player.y = canvas.height / 2;
-      state.player.vx = 0;
-      state.player.vy = 0;
-      state.pulses = [];
-      showOverlay("none");
-      updateHUD();
+      if (state.level >= 4) {
+        resetGame(1);
+      } else {
+        state.mode = "playing";
+        loadLevel(state.level + 1);
+        state.player.x = 80;
+        state.player.y = canvas.height / 2;
+        state.player.vx = 0;
+        state.player.vy = 0;
+        state.pulses = [];
+        showOverlay("none");
+        updateHUD();
+      }
     } else {
       resetGame();
     }
