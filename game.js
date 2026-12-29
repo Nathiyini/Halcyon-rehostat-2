@@ -129,6 +129,9 @@
       tilt: 0,
       hp: 100,
       invuln: 0,
+      shieldTimer: 0,
+      shieldCooldown: 0,
+      dashCooldown: 0,
       trail: [],
     },
   };
@@ -270,6 +273,9 @@
     state.player.tilt = 0;
     state.player.hp = 100;
     state.player.invuln = 0;
+    state.player.shieldTimer = 0;
+    state.player.shieldCooldown = 0;
+    state.player.dashCooldown = 0;
     state.player.trail = [];
     slider.value = 50;
     pauseBtn.textContent = "⏸";
@@ -322,6 +328,35 @@
         color,
         size: 2 + Math.random() * 3,
       });
+    }
+  }
+
+  function activateShield() {
+    if (state.mode !== "playing") return;
+    const p = state.player;
+    if (p.shieldCooldown <= 0 && p.shieldTimer <= 0) {
+      p.shieldTimer = 3.0;
+      p.shieldCooldown = 8.0;
+      spawnParticles(p.x, p.y, "#34f5a8", 14);
+      spawnPopup(p.x, p.y - 16, "SHIELD ON", "#34f5a8");
+      playTone(580, 0.16, "sine", 0.08);
+    }
+  }
+
+  function activateDash() {
+    if (state.mode !== "playing") return;
+    const p = state.player;
+    if (p.dashCooldown <= 0) {
+      let dx = (state.keys.right ? 1 : 0) - (state.keys.left ? 1 : 0);
+      let dy = (state.keys.down ? 1 : 0) - (state.keys.up ? 1 : 0);
+      if (dx === 0 && dy === 0) dx = 1;
+      const len = Math.hypot(dx, dy) || 1;
+      p.vx = (dx / len) * 680;
+      p.vy = (dy / len) * 680;
+      p.invuln = Math.max(p.invuln, 0.25);
+      p.dashCooldown = 2.5;
+      spawnParticles(p.x, p.y, "#38e8ff", 12);
+      playTone(720, 0.1, "triangle", 0.07);
     }
   }
 
@@ -532,6 +567,11 @@
       }
     }
 
+    // Update ability timers
+    if (p.shieldTimer > 0) p.shieldTimer = Math.max(0, p.shieldTimer - dt);
+    if (p.shieldCooldown > 0) p.shieldCooldown = Math.max(0, p.shieldCooldown - dt);
+    if (p.dashCooldown > 0) p.dashCooldown = Math.max(0, p.dashCooldown - dt);
+
     // Update timed doors
     for (const td of state.timedDoors) {
       const t = (state.time + td.phase) % td.cycle;
@@ -544,7 +584,7 @@
       if (ob.axis === "x") ob.x = ob.baseX + offset;
       else ob.y = ob.baseY + offset;
 
-      if (p.invuln <= 0 && Math.hypot(p.x - ob.x, p.y - ob.y) < p.radius + ob.radius) {
+      if (p.invuln <= 0 && p.shieldTimer <= 0 && Math.hypot(p.x - ob.x, p.y - ob.y) < p.radius + ob.radius) {
         p.hp = Math.max(0, p.hp - 20);
         p.invuln = 0.75;
         state.shake = 8;
@@ -581,7 +621,7 @@
         if (Math.abs(dx) > Math.abs(dy)) p.vx *= -0.35;
         else p.vy *= -0.35;
 
-        if (wall.hazardous && p.invuln <= 0) {
+        if (wall.hazardous && p.invuln <= 0 && p.shieldTimer <= 0) {
           p.hp = Math.max(0, p.hp - 20);
           p.invuln = 0.75;
           state.shake = 8;
@@ -805,6 +845,21 @@
     ctx.beginPath();
     ctx.arc(0, 0, p.radius + 4, 0, Math.PI * 2);
     ctx.stroke();
+
+    // Active Energy Shield bubble
+    if (p.shieldTimer > 0) {
+      ctx.save();
+      ctx.strokeStyle = "#34f5a8";
+      ctx.fillStyle = "rgba(52, 245, 168, 0.14)";
+      ctx.lineWidth = 2.5;
+      ctx.shadowColor = "#34f5a8";
+      ctx.shadowBlur = 16;
+      ctx.beginPath();
+      ctx.arc(0, 0, p.radius + 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Drone chassis
     ctx.shadowColor = "#38e8ff";
@@ -1087,6 +1142,19 @@
     ctx.textAlign = "left";
     ctx.fillText(`SECTOR LVL ${String(state.level).padStart(2, "0")}  |  LIVES: ${state.lives}`, 20, 28);
 
+    // Abilities indicator
+    const shText = state.player.shieldTimer > 0
+      ? `SHIELD: ${state.player.shieldTimer.toFixed(1)}s`
+      : state.player.shieldCooldown > 0
+        ? `SHIELD: ${Math.ceil(state.player.shieldCooldown)}s`
+        : "[F] SHIELD: READY";
+    const dashText = state.player.dashCooldown > 0
+      ? `DASH: ${state.player.dashCooldown.toFixed(1)}s`
+      : "[SHIFT] DASH: READY";
+    ctx.fillStyle = state.player.shieldTimer > 0 ? "#34f5a8" : "rgba(220, 232, 245, 0.75)";
+    ctx.font = "bold 11px ui-monospace, monospace";
+    ctx.fillText(`${shText}   |   ${dashText}`, 20, canvas.height - 14);
+
     // Draw Exit Point
     const ex = state.exitPoint;
     ctx.save();
@@ -1238,6 +1306,8 @@
     if (e.key === "ArrowDown" || e.key === "s" || e.key === "S") state.keys.down = true;
     if (e.key === "q" || e.key === "Q") state.keys.tuneDown = true;
     if (e.key === "e" || e.key === "E") state.keys.tuneUp = true;
+    if (e.key === "f" || e.key === "F") activateShield();
+    if (e.key === "Shift") activateDash();
     if (e.code === "Space") {
       e.preventDefault();
       triggerDischarge();
