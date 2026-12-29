@@ -63,6 +63,18 @@
     osc.stop(audioCtx.currentTime + duration);
   }
 
+  function playVictoryFanfare() {
+    [523, 659, 784, 1046].forEach((freq, i) => {
+      setTimeout(() => playTone(freq, 0.22, "triangle", 0.09), i * 95);
+    });
+  }
+
+  function playGameOverSound() {
+    [300, 210, 120].forEach((freq, i) => {
+      setTimeout(() => playTone(freq, 0.28, "sawtooth", 0.09), i * 130);
+    });
+  }
+
   // Ambient futuristic motes
   const motes = Array.from({ length: 42 }, () => ({
     x: Math.random() * canvas.width,
@@ -579,16 +591,16 @@
       updateLevelButtons();
     }
     updateHUD();
-    playTone(740, 0.22, "triangle", 0.1);
+    playVictoryFanfare();
     if (state.level >= 5) {
       statusEyebrow.textContent = "ALL SECTORS STABILIZED";
       statusTitle.textContent = "HALCYON VICTORY";
-      statusDesc.innerHTML = `Time Bonus: <strong>+${timeBonus}</strong> &bull; Final Score: <strong>${Math.floor(state.score)}</strong>`;
+      statusDesc.innerHTML = `Time Bonus: <strong>+${timeBonus}</strong> &bull; Final Score: <strong>${Math.floor(state.score)}</strong> &bull; Best: <strong>${state.highScore}</strong>`;
       resumeOrRetryBtn.textContent = "PLAY AGAIN";
     } else {
       statusEyebrow.textContent = `SECTOR LVL ${String(state.level).padStart(2, "0")} CLEARED`;
       statusTitle.textContent = "LEVEL COMPLETE";
-      statusDesc.innerHTML = `Time Bonus: <strong>+${timeBonus}</strong> &bull; Total Score: <strong>${Math.floor(state.score)}</strong>`;
+      statusDesc.innerHTML = `Time Bonus: <strong>+${timeBonus}</strong> &bull; Total Score: <strong>${Math.floor(state.score)}</strong> &bull; Best: <strong>${state.highScore}</strong>`;
       resumeOrRetryBtn.textContent = "NEXT LEVEL";
     }
     showOverlay("status");
@@ -596,10 +608,10 @@
 
   function triggerGameOver(title = "CORE DESTABILIZED") {
     state.mode = "gameover";
-    playTone(140, 0.4, "sawtooth", 0.1);
+    playGameOverSound();
     statusEyebrow.textContent = "SYSTEM ALERT";
     statusTitle.textContent = title;
-    statusDesc.innerHTML = `Final Score: <strong>${Math.floor(state.score)}</strong> &bull; Reached Wave <strong>${state.wave}</strong>`;
+    statusDesc.innerHTML = `Final Score: <strong>${Math.floor(state.score)}</strong> &bull; Best: <strong>${state.highScore}</strong> &bull; Level <strong>${state.level}</strong>`;
     resumeOrRetryBtn.textContent = "REBOOT CORE";
     showOverlay("status");
   }
