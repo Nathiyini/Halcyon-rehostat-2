@@ -83,6 +83,17 @@
     wavesPerLevel: 10,
     pulses: [],
     orbs: [],
+    walls: [
+      { x: 165, y: 145, w: 22, h: 170 },
+      { x: 350, y: 265, w: 180, h: 22 },
+      { x: 480, y: 115, w: 22, h: 130 },
+      { x: 640, y: 205, w: 22, h: 210 },
+    ],
+    exitPoint: {
+      x: canvas.width - 72,
+      y: 125,
+      radius: 22,
+    },
     particles: [],
     shake: 0,
     flashTimer: 0,
@@ -290,8 +301,44 @@
     p.y += p.vy * dt;
 
     // Clamp player inside chamber
-    p.x = Math.max(40, Math.min(canvas.width - 190, p.x));
+    p.x = Math.max(40, Math.min(canvas.width - 55, p.x));
     p.y = Math.max(105, Math.min(canvas.height - 36, p.y));
+
+    // Wall collision detection (Circle vs AABB)
+    for (const wall of state.walls) {
+      const closestX = Math.max(wall.x, Math.min(p.x, wall.x + wall.w));
+      const closestY = Math.max(wall.y, Math.min(p.y, wall.y + wall.h));
+      const dx = p.x - closestX;
+      const dy = p.y - closestY;
+      const distSq = dx * dx + dy * dy;
+      if (distSq < p.radius * p.radius) {
+        const dist = Math.sqrt(distSq) || 0.001;
+        const overlap = p.radius - dist;
+        p.x += (dx / dist) * overlap;
+        p.y += (dy / dist) * overlap;
+        if (Math.abs(dx) > Math.abs(dy)) p.vx *= -0.25;
+        else p.vy *= -0.25;
+      }
+    }
+
+    // Exit Point check
+    const ex = state.exitPoint;
+    if (Math.hypot(p.x - ex.x, p.y - ex.y) < p.radius + ex.radius) {
+      state.score += 300 * state.combo;
+      state.stability = Math.min(100, state.stability + 15);
+      state.wave += 1;
+      state.waveProgress = 0;
+      state.flashTimer = 0.25;
+      state.flashColor = "#34f5a8";
+      spawnParticles(ex.x, ex.y, "#34f5a8", 22);
+      playTone(740, 0.22, "triangle", 0.1);
+      // Reset player to start position for next sector
+      p.x = 80;
+      p.y = canvas.height / 2;
+      p.vx = 0;
+      p.vy = 0;
+    }
+
     p.tilt += (p.vx * 0.0012 - p.tilt) * Math.min(1, dt * 12);
 
     p.trail.push({ x: p.x, y: p.y, life: 0.25 });
@@ -538,6 +585,42 @@
     const needleX = gaugeX + (state.displayResistance / 100) * gaugeW;
     ctx.fillStyle = "#38e8ff";
     ctx.fillRect(needleX - 3, gaugeY - 5, 6, gaugeH + 10);
+
+    // Draw Walls
+    for (const wall of state.walls) {
+      ctx.save();
+      ctx.fillStyle = "rgba(15, 28, 43, 0.92)";
+      ctx.strokeStyle = "#38e8ff";
+      ctx.lineWidth = 1.8;
+      ctx.shadowColor = "rgba(56, 232, 255, 0.35)";
+      ctx.shadowBlur = 10;
+      ctx.fillRect(wall.x, wall.y, wall.w, wall.h);
+      ctx.strokeRect(wall.x, wall.y, wall.w, wall.h);
+      ctx.restore();
+    }
+
+    // Draw Exit Point
+    const ex = state.exitPoint;
+    ctx.save();
+    ctx.translate(ex.x, ex.y);
+    ctx.rotate(-state.time * 1.4);
+    ctx.shadowColor = "#34f5a8";
+    ctx.shadowBlur = 20;
+    ctx.strokeStyle = "#34f5a8";
+    ctx.lineWidth = 3;
+    ctx.setLineDash([8, 6]);
+    ctx.beginPath();
+    ctx.arc(0, 0, ex.radius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = "rgba(52, 245, 168, 0.18)";
+    ctx.fill();
+    ctx.restore();
+
+    ctx.fillStyle = "#34f5a8";
+    ctx.font = "bold 10px ui-monospace, monospace";
+    ctx.textAlign = "center";
+    ctx.fillText("EXIT", ex.x, ex.y + 3);
 
     // Draw Energy Orbs
     for (const orb of state.orbs) {
