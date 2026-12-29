@@ -88,7 +88,7 @@
   const state = {
     mode: "menu", // "menu" | "playing" | "paused" | "levelcomplete" | "gameover"
     level: 1,
-    selectedLevel: 1,
+    selectedLevel: Number(localStorage.getItem("halcyon_last_level") || 1),
     unlockedLevel: Number(localStorage.getItem("halcyon_unlocked_level") || 1),
     timeLeft: 60,
     score: 0,
@@ -1750,6 +1750,7 @@
       const lvl = Number(btn.dataset.lvl);
       if (lvl <= state.unlockedLevel) {
         state.selectedLevel = lvl;
+        localStorage.setItem("halcyon_last_level", String(lvl));
         updateLevelButtons();
       }
     });

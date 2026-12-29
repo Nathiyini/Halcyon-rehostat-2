@@ -446,3 +446,26 @@ kbd, code {
   font-family: ui-monospace, monospace;
   font-size: 0.78rem;
 }
+
+@media (max-width: 720px) {
+  body {
+    padding: 8px;
+  }
+  .hud-bar,
+  .control-deck {
+    padding: 10px 12px;
+    gap: 10px;
+  }
+  .hud-metrics {
+    gap: 12px;
+  }
+  .bar-wrap {
+    width: 86px;
+  }
+  .menu-card {
+    padding: 20px 16px;
+  }
+  .menu-title {
+    font-size: 1.5rem;
+  }
+}
