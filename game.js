@@ -97,6 +97,8 @@
     doors: [],
     timedDoors: [],
     movingObstacles: [],
+    dynamicHazards: [],
+    changingPlatforms: [],
     keyItems: [],
     hiddenWalls: [],
     switches: [],
@@ -153,6 +155,8 @@
     state.energyPuzzles = [];
     state.timedDoors = [];
     state.movingObstacles = [];
+    state.dynamicHazards = [];
+    state.changingPlatforms = [];
     state.checkpoints = [];
     state.respawnPoint = { x: 80, y: canvas.height / 2 };
     if (lvl === 1) {
@@ -211,6 +215,12 @@
       state.checkpoints = [
         { x: 420, y: 420, radius: 18, active: false },
       ];
+      state.dynamicHazards = [
+        { x: 520, y: 240, w: 90, h: 18, cycle: 4.2, warnStart: 1.8, activeStart: 2.8, phase: 0, state: "idle" },
+      ];
+      state.changingPlatforms = [
+        { x: 250, y: 180, baseW: 90, baseH: 20, w: 90, h: 20, minScale: 0.4, maxScale: 1.4, speed: 2.2, axis: "w" },
+      ];
       state.exitPoint = { x: canvas.width - 72, y: canvas.height - 95, radius: 22 };
     } else if (lvl === 3) {
       // Level 3: Switches & Energy Puzzles
@@ -244,6 +254,12 @@
       ];
       state.checkpoints = [
         { x: 390, y: 160, radius: 18, active: false },
+      ];
+      state.dynamicHazards = [
+        { x: 260, y: 260, w: 110, h: 18, cycle: 3.8, warnStart: 1.5, activeStart: 2.5, phase: 0.6, state: "idle" },
+      ];
+      state.changingPlatforms = [
+        { x: 520, y: 200, baseW: 20, baseH: 100, w: 20, h: 100, minScale: 0.35, maxScale: 1.35, speed: 2.5, axis: "h" },
       ];
       state.exitPoint = { x: canvas.width - 72, y: 160, radius: 22 };
     } else {
@@ -286,6 +302,13 @@
       state.doors = [
         { x: 750, y: 120, w: 20, h: 130, requiredKeys: 1, requiresSwitches: false, requiresPuzzle: false, open: false },
         { x: 750, y: 250, w: 20, h: 150, requiredKeys: 0, requiresSwitches: true, requiresPuzzle: true, open: false },
+      ];
+      state.dynamicHazards = [
+        { x: 230, y: 230, w: 120, h: 18, cycle: 3.5, warnStart: 1.3, activeStart: 2.2, phase: 0, state: "idle" },
+        { x: 615, y: 180, w: 18, h: 120, cycle: 3.5, warnStart: 1.3, activeStart: 2.2, phase: 1.7, state: "idle" },
+      ];
+      state.changingPlatforms = [
+        { x: 430, y: 210, baseW: 100, baseH: 20, w: 100, h: 20, minScale: 0.35, maxScale: 1.4, speed: 2.8, axis: "w" },
       ];
       state.exitPoint = { x: canvas.width - 68, y: 260, radius: 22 };
     }
@@ -638,6 +661,37 @@
       td.open = t < td.openDuration;
     }
 
+    // Update changing platforms (dynamic size oscillation)
+    for (const cp of state.changingPlatforms) {
+      const t = (Math.sin(state.time * cp.speed) + 1) / 2;
+      const scale = cp.minScale + t * (cp.maxScale - cp.minScale);
+      if (cp.axis === "w") cp.w = cp.baseW * scale;
+      else cp.h = cp.baseH * scale;
+    }
+
+    // Update dynamic hazards (idle -> warn -> active)
+    for (const hz of state.dynamicHazards) {
+      const t = (state.time + hz.phase) % hz.cycle;
+      if (t >= hz.activeStart) hz.state = "active";
+      else if (t >= hz.warnStart) hz.state = "warn";
+      else hz.state = "idle";
+
+      if (hz.state === "active" && p.invuln <= 0 && p.shieldTimer <= 0) {
+        const cx = Math.max(hz.x, Math.min(p.x, hz.x + hz.w));
+        const cy = Math.max(hz.y, Math.min(p.y, hz.y + hz.h));
+        if (Math.hypot(p.x - cx, p.y - cy) < p.radius) {
+          p.hp = Math.max(0, p.hp - 20);
+          p.invuln = 0.75;
+          state.shake = 8;
+          state.flashTimer = 0.2;
+          state.flashColor = "#ff4d6d";
+          spawnParticles(p.x, p.y, "#ff4d6d", 14);
+          spawnPopup(p.x, p.y - 14, "-20 HP", "#ff4d6d");
+          playTone(150, 0.16, "sawtooth", 0.09);
+        }
+      }
+    }
+
     // Update moving obstacles & check player collision
     for (const ob of state.movingObstacles) {
       const offset = Math.sin(state.time * ob.speed + ob.phase) * ob.range;
@@ -664,6 +718,7 @@
     const colliders = [
       ...state.walls.map((w) => ({ ...w, hazardous: false })),
       ...state.movingPlatforms.map((m) => ({ ...m, hazardous: true })),
+      ...state.changingPlatforms.map((cp) => ({ ...cp, hazardous: false })),
       ...activeDoors.map((d) => ({ ...d, hazardous: true })),
       ...activeTimedDoors.map((td) => ({ ...td, hazardous: true })),
     ];
@@ -1049,6 +1104,40 @@
       ctx.setLineDash(dist < 95 ? [5, 5] : []);
       ctx.fillRect(hw.x, hw.y, hw.w, hw.h);
       ctx.strokeRect(hw.x, hw.y, hw.w, hw.h);
+      ctx.restore();
+    }
+
+    // Draw Changing Platforms
+    for (const cp of state.changingPlatforms) {
+      ctx.save();
+      ctx.fillStyle = "rgba(56, 232, 255, 0.18)";
+      ctx.strokeStyle = "#38e8ff";
+      ctx.lineWidth = 2;
+      ctx.shadowColor = "rgba(56, 232, 255, 0.45)";
+      ctx.shadowBlur = 12;
+      ctx.fillRect(cp.x, cp.y, cp.w, cp.h);
+      ctx.strokeRect(cp.x, cp.y, cp.w, cp.h);
+      ctx.restore();
+    }
+
+    // Draw Dynamic Hazards
+    for (const hz of state.dynamicHazards) {
+      if (hz.state === "idle") continue;
+      ctx.save();
+      if (hz.state === "warn") {
+        ctx.strokeStyle = "#ffb84d";
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([5, 5]);
+        ctx.strokeRect(hz.x, hz.y, hz.w, hz.h);
+      } else {
+        ctx.fillStyle = "rgba(255, 77, 109, 0.55)";
+        ctx.strokeStyle = "#ff4d6d";
+        ctx.lineWidth = 2.5;
+        ctx.shadowColor = "#ff4d6d";
+        ctx.shadowBlur = 18;
+        ctx.fillRect(hz.x, hz.y, hz.w, hz.h);
+        ctx.strokeRect(hz.x, hz.y, hz.w, hz.h);
+      }
       ctx.restore();
     }
 
