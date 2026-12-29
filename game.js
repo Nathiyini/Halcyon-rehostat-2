@@ -30,6 +30,7 @@
   const backToMenuBtn = document.getElementById("backToMenuBtn");
   const resumeOrRetryBtn = document.getElementById("resumeOrRetryBtn");
   const returnMenuBtn = document.getElementById("returnMenuBtn");
+  const lvlBtns = document.querySelectorAll(".lvl-btn");
 
   // Web Audio API synthesizer
   let audioCtx = null;
@@ -72,6 +73,8 @@
   const state = {
     mode: "menu", // "menu" | "playing" | "paused" | "levelcomplete" | "gameover"
     level: 1,
+    selectedLevel: 1,
+    unlockedLevel: Number(localStorage.getItem("halcyon_unlocked_level") || 1),
     timeLeft: 60,
     score: 0,
     highScore: Number(localStorage.getItem("halcyon_high_score") || 0),
@@ -246,7 +249,17 @@
     }
   }
 
-  function resetGame() {
+  function updateLevelButtons() {
+    lvlBtns.forEach((btn) => {
+      const lvl = Number(btn.dataset.lvl);
+      const unlocked = lvl <= state.unlockedLevel;
+      btn.disabled = !unlocked;
+      btn.textContent = unlocked ? `LVL 0${lvl}` : `LVL 0${lvl} 🔒`;
+      btn.classList.toggle("active", lvl === state.selectedLevel);
+    });
+  }
+
+  function resetGame(startLvl = state.selectedLevel) {
     state.mode = "playing";
     state.score = 0;
     state.combo = 1;
@@ -265,7 +278,7 @@
     state.popups = [];
     state.shake = 0;
     state.flashTimer = 0;
-    loadLevel(1);
+    loadLevel(startLvl);
     state.player.x = 240;
     state.player.y = canvas.height / 2;
     state.player.vx = 0;
@@ -411,6 +424,11 @@
     state.mode = "levelcomplete";
     const timeBonus = Math.ceil(state.timeLeft) * 10;
     state.score += timeBonus;
+    if (state.level + 1 > state.unlockedLevel) {
+      state.unlockedLevel = Math.min(3, state.level + 1);
+      localStorage.setItem("halcyon_unlocked_level", String(state.unlockedLevel));
+      updateLevelButtons();
+    }
     updateHUD();
     playTone(740, 0.22, "triangle", 0.1);
     statusEyebrow.textContent = `SECTOR LVL ${String(state.level).padStart(2, "0")} CLEARED`;
@@ -1155,8 +1173,16 @@
     ctx.font = "bold 11px ui-monospace, monospace";
     ctx.fillText(`${shText}   |   ${dashText}`, 20, canvas.height - 14);
 
-    // Draw Exit Point
+    // Draw Exit Point with radial glow halo
     const ex = state.exitPoint;
+    const grad = ctx.createRadialGradient(ex.x, ex.y, 4, ex.x, ex.y, ex.radius * 2.2);
+    grad.addColorStop(0, "rgba(52, 245, 168, 0.35)");
+    grad.addColorStop(1, "rgba(52, 245, 168, 0)");
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(ex.x, ex.y, ex.radius * 2.2, 0, Math.PI * 2);
+    ctx.fill();
+
     ctx.save();
     ctx.translate(ex.x, ex.y);
     ctx.rotate(-state.time * 1.4);
@@ -1367,7 +1393,18 @@
     muteBtn.textContent = muted ? "🔇" : "🔊";
   });
 
+  lvlBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const lvl = Number(btn.dataset.lvl);
+      if (lvl <= state.unlockedLevel) {
+        state.selectedLevel = lvl;
+        updateLevelButtons();
+      }
+    });
+  });
+
   showOverlay("menu");
+  updateLevelButtons();
   updateHUD();
   requestAnimationFrame(loop);
 })();
