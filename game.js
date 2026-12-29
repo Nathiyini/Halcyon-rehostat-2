@@ -872,15 +872,22 @@
     // Exit Point check
     const ex = state.exitPoint;
     if (Math.hypot(p.x - ex.x, p.y - ex.y) < p.radius + ex.radius) {
-      state.score += 300 * state.combo;
-      state.stability = Math.min(100, state.stability + 15);
-      state.wave += 1;
-      state.waveProgress = 0;
-      state.flashTimer = 0.25;
-      state.flashColor = "#34f5a8";
-      spawnParticles(ex.x, ex.y, "#34f5a8", 22);
-      triggerLevelComplete();
-      return;
+      const allKeys = state.collectedKeys >= state.keyItems.length;
+      const allSw = state.switches.every((s) => s.active);
+      const allPz = state.energyPuzzles.every((pz) => pz.solved);
+      if (state.level === 5 && (!allKeys || !allSw || !allPz)) {
+        spawnPopup(ex.x - 40, ex.y - 20, "COMPLETE OBJECTIVES!", "#ffb84d");
+      } else {
+        state.score += 300 * state.combo;
+        state.stability = Math.min(100, state.stability + 15);
+        state.wave += 1;
+        state.waveProgress = 0;
+        state.flashTimer = 0.25;
+        state.flashColor = "#34f5a8";
+        spawnParticles(ex.x, ex.y, "#34f5a8", 22);
+        triggerLevelComplete();
+        return;
+      }
     }
 
     p.tilt += (p.vx * 0.0012 - p.tilt) * Math.min(1, dt * 12);
@@ -1447,6 +1454,34 @@
     ctx.font = "bold 12px ui-monospace, monospace";
     ctx.textAlign = "left";
     ctx.fillText(`SECTOR LVL ${String(state.level).padStart(2, "0")}  |  LIVES: ${state.lives}`, 20, 28);
+
+    // Level 5 Multi-Objective Checklist
+    if (state.level === 5 && (state.mode === "playing" || state.mode === "paused")) {
+      const keysDone = state.collectedKeys >= state.keyItems.length;
+      const swCount = state.switches.filter((s) => s.active).length;
+      const swDone = swCount >= state.switches.length;
+      const pzCount = state.energyPuzzles.filter((pz) => pz.solved).length;
+      const pzDone = pzCount >= state.energyPuzzles.length;
+
+      const items = [
+        { label: `KEYS (${state.collectedKeys}/${state.keyItems.length})`, done: keysDone },
+        { label: `SWITCHES (${swCount}/${state.switches.length})`, done: swDone },
+        { label: `PUZZLES (${pzCount}/${state.energyPuzzles.length})`, done: pzDone },
+      ];
+      ctx.save();
+      ctx.fillStyle = "rgba(8, 15, 24, 0.82)";
+      ctx.strokeStyle = "rgba(56, 232, 255, 0.35)";
+      ctx.lineWidth = 1;
+      ctx.fillRect(canvas.width - 185, 14, 170, 68);
+      ctx.strokeRect(canvas.width - 185, 14, 170, 68);
+      ctx.font = "bold 10px ui-monospace, monospace";
+      ctx.textAlign = "left";
+      items.forEach((it, idx) => {
+        ctx.fillStyle = it.done ? "#34f5a8" : "#dce8f5";
+        ctx.fillText(`${it.done ? "[✓]" : "[ ]"} ${it.label}`, canvas.width - 175, 32 + idx * 18);
+      });
+      ctx.restore();
+    }
 
     // Abilities indicator
     const shText = state.player.shieldTimer > 0
