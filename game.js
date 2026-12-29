@@ -68,6 +68,7 @@
   // Game state
   const state = {
     mode: "menu", // "menu" | "playing" | "paused" | "gameover"
+    level: 1,
     score: 0,
     combo: 1,
     wave: 1,
@@ -83,12 +84,8 @@
     wavesPerLevel: 10,
     pulses: [],
     orbs: [],
-    walls: [
-      { x: 165, y: 145, w: 22, h: 170 },
-      { x: 350, y: 265, w: 180, h: 22 },
-      { x: 480, y: 115, w: 22, h: 130 },
-      { x: 640, y: 205, w: 22, h: 210 },
-    ],
+    walls: [],
+    movingPlatforms: [],
     exitPoint: {
       x: canvas.width - 72,
       y: 125,
@@ -123,6 +120,32 @@
     statusOverlay.classList.toggle("hidden", which !== "status");
   }
 
+  function loadLevel(lvl) {
+    state.level = lvl;
+    if (lvl === 1) {
+      state.walls = [
+        { x: 165, y: 145, w: 22, h: 170 },
+        { x: 350, y: 265, w: 180, h: 22 },
+        { x: 480, y: 115, w: 22, h: 130 },
+        { x: 640, y: 205, w: 22, h: 210 },
+      ];
+      state.movingPlatforms = [];
+      state.exitPoint = { x: canvas.width - 72, y: 125, radius: 22 };
+    } else {
+      // Level 2+ with moving platforms
+      state.walls = [
+        { x: 150, y: 110, w: 22, h: 140 },
+        { x: 680, y: 290, w: 22, h: 170 },
+      ];
+      state.movingPlatforms = [
+        { baseX: 290, baseY: 200, x: 290, y: 200, w: 120, h: 20, axis: "y", range: 95, speed: 1.8, phase: 0 },
+        { baseX: 470, baseY: 320, x: 470, y: 320, w: 130, h: 20, axis: "x", range: 85, speed: 2.1, phase: 1.4 },
+        { baseX: 560, baseY: 160, x: 560, y: 160, w: 22, h: 120, axis: "y", range: 70, speed: 2.4, phase: 0.7 },
+      ];
+      state.exitPoint = { x: canvas.width - 72, y: canvas.height - 95, radius: 22 };
+    }
+  }
+
   function resetGame() {
     state.mode = "playing";
     state.score = 0;
@@ -140,6 +163,7 @@
     state.particles = [];
     state.shake = 0;
     state.flashTimer = 0;
+    loadLevel(1);
     state.player.x = 240;
     state.player.y = canvas.height / 2;
     state.player.vx = 0;
@@ -304,8 +328,16 @@
     p.x = Math.max(40, Math.min(canvas.width - 55, p.x));
     p.y = Math.max(105, Math.min(canvas.height - 36, p.y));
 
-    // Wall collision detection (Circle vs AABB)
-    for (const wall of state.walls) {
+    // Update moving platforms
+    for (const mp of state.movingPlatforms) {
+      const offset = Math.sin(state.time * mp.speed + mp.phase) * mp.range;
+      if (mp.axis === "x") mp.x = mp.baseX + offset;
+      else mp.y = mp.baseY + offset;
+    }
+
+    // Wall & Moving Platform collision detection (Circle vs AABB)
+    const colliders = [...state.walls, ...state.movingPlatforms];
+    for (const wall of colliders) {
       const closestX = Math.max(wall.x, Math.min(p.x, wall.x + wall.w));
       const closestY = Math.max(wall.y, Math.min(p.y, wall.y + wall.h));
       const dx = p.x - closestX;
@@ -332,6 +364,8 @@
       state.flashColor = "#34f5a8";
       spawnParticles(ex.x, ex.y, "#34f5a8", 22);
       playTone(740, 0.22, "triangle", 0.1);
+      // Advance to next level
+      loadLevel(state.level + 1);
       // Reset player to start position for next sector
       p.x = 80;
       p.y = canvas.height / 2;
@@ -598,6 +632,25 @@
       ctx.strokeRect(wall.x, wall.y, wall.w, wall.h);
       ctx.restore();
     }
+
+    // Draw Moving Platforms
+    for (const mp of state.movingPlatforms) {
+      ctx.save();
+      ctx.fillStyle = "rgba(38, 24, 14, 0.92)";
+      ctx.strokeStyle = "#ffb84d";
+      ctx.lineWidth = 2;
+      ctx.shadowColor = "rgba(255, 184, 77, 0.45)";
+      ctx.shadowBlur = 12;
+      ctx.fillRect(mp.x, mp.y, mp.w, mp.h);
+      ctx.strokeRect(mp.x, mp.y, mp.w, mp.h);
+      ctx.restore();
+    }
+
+    // Level indicator badge on canvas
+    ctx.fillStyle = "rgba(56, 232, 255, 0.75)";
+    ctx.font = "bold 12px ui-monospace, monospace";
+    ctx.textAlign = "left";
+    ctx.fillText(`SECTOR LVL ${String(state.level).padStart(2, "0")}`, 20, 28);
 
     // Draw Exit Point
     const ex = state.exitPoint;
