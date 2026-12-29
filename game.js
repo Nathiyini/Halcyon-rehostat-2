@@ -86,6 +86,10 @@
     orbs: [],
     walls: [],
     movingPlatforms: [],
+    doors: [],
+    keyItems: [],
+    hiddenWalls: [],
+    collectedKeys: 0,
     exitPoint: {
       x: canvas.width - 72,
       y: 125,
@@ -122,6 +126,7 @@
 
   function loadLevel(lvl) {
     state.level = lvl;
+    state.collectedKeys = 0;
     if (lvl === 1) {
       state.walls = [
         { x: 165, y: 145, w: 22, h: 170 },
@@ -130,9 +135,18 @@
         { x: 640, y: 205, w: 22, h: 210 },
       ];
       state.movingPlatforms = [];
+      state.doors = [
+        { x: 760, y: 95, w: 20, h: 110, requiredKeys: 1, open: false },
+      ];
+      state.keyItems = [
+        { x: 415, y: 175, radius: 12, collected: false },
+      ];
+      state.hiddenWalls = [
+        { x: 165, y: 315, w: 22, h: 120 },
+      ];
       state.exitPoint = { x: canvas.width - 72, y: 125, radius: 22 };
     } else {
-      // Level 2+ with moving platforms
+      // Level 2+ with moving platforms, keys, locked doors & hidden path
       state.walls = [
         { x: 150, y: 110, w: 22, h: 140 },
         { x: 680, y: 290, w: 22, h: 170 },
@@ -141,6 +155,15 @@
         { baseX: 290, baseY: 200, x: 290, y: 200, w: 120, h: 20, axis: "y", range: 95, speed: 1.8, phase: 0 },
         { baseX: 470, baseY: 320, x: 470, y: 320, w: 130, h: 20, axis: "x", range: 85, speed: 2.1, phase: 1.4 },
         { baseX: 560, baseY: 160, x: 560, y: 160, w: 22, h: 120, axis: "y", range: 70, speed: 2.4, phase: 0.7 },
+      ];
+      state.doors = [
+        { x: 760, y: 360, w: 20, h: 120, requiredKeys: 1, open: false },
+      ];
+      state.keyItems = [
+        { x: 350, y: 140, radius: 12, collected: false },
+      ];
+      state.hiddenWalls = [
+        { x: 680, y: 160, w: 22, h: 130 },
       ];
       state.exitPoint = { x: canvas.width - 72, y: canvas.height - 95, radius: 22 };
     }
@@ -335,8 +358,28 @@
       else mp.y = mp.baseY + offset;
     }
 
-    // Wall & Moving Platform collision detection (Circle vs AABB)
-    const colliders = [...state.walls, ...state.movingPlatforms];
+    // Collect Keys & unlock Doors
+    for (const keyItem of state.keyItems) {
+      if (!keyItem.collected && Math.hypot(p.x - keyItem.x, p.y - keyItem.y) < p.radius + keyItem.radius + 4) {
+        keyItem.collected = true;
+        state.collectedKeys += 1;
+        state.score += 200 * state.combo;
+        spawnParticles(keyItem.x, keyItem.y, "#ffd700", 16);
+        playTone(880, 0.14, "triangle", 0.09);
+      }
+    }
+
+    for (const door of state.doors) {
+      if (!door.open && state.collectedKeys >= door.requiredKeys) {
+        door.open = true;
+        spawnParticles(door.x + door.w / 2, door.y + door.h / 2, "#34f5a8", 18);
+        playTone(540, 0.18, "sine", 0.09);
+      }
+    }
+
+    // Wall, Moving Platform & Locked Door collision detection (Circle vs AABB)
+    const activeDoors = state.doors.filter((d) => !d.open);
+    const colliders = [...state.walls, ...state.movingPlatforms, ...activeDoors];
     for (const wall of colliders) {
       const closestX = Math.max(wall.x, Math.min(p.x, wall.x + wall.w));
       const closestY = Math.max(wall.y, Math.min(p.y, wall.y + wall.h));
@@ -643,6 +686,60 @@
       ctx.shadowBlur = 12;
       ctx.fillRect(mp.x, mp.y, mp.w, mp.h);
       ctx.strokeRect(mp.x, mp.y, mp.w, mp.h);
+      ctx.restore();
+    }
+
+    // Draw Hidden Paths (fade when player approaches)
+    for (const hw of state.hiddenWalls) {
+      const cx = hw.x + hw.w / 2;
+      const cy = hw.y + hw.h / 2;
+      const dist = Math.hypot(state.player.x - cx, state.player.y - cy);
+      const alpha = dist < 95 ? 0.18 : 0.85;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = "rgba(15, 28, 43, 0.92)";
+      ctx.strokeStyle = dist < 95 ? "#34f5a8" : "#38e8ff";
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash(dist < 95 ? [5, 5] : []);
+      ctx.fillRect(hw.x, hw.y, hw.w, hw.h);
+      ctx.strokeRect(hw.x, hw.y, hw.w, hw.h);
+      ctx.restore();
+    }
+
+    // Draw Locked Doors
+    for (const door of state.doors) {
+      if (door.open) continue;
+      ctx.save();
+      ctx.fillStyle = "rgba(255, 77, 109, 0.22)";
+      ctx.strokeStyle = "#ff4d6d";
+      ctx.lineWidth = 2.5;
+      ctx.shadowColor = "#ff4d6d";
+      ctx.shadowBlur = 14;
+      ctx.fillRect(door.x, door.y, door.w, door.h);
+      ctx.strokeRect(door.x, door.y, door.w, door.h);
+      ctx.fillStyle = "#ff4d6d";
+      ctx.font = "bold 11px ui-monospace, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText("🔒", door.x + door.w / 2, door.y + door.h / 2 + 4);
+      ctx.restore();
+    }
+
+    // Draw Keys
+    for (const keyItem of state.keyItems) {
+      if (keyItem.collected) continue;
+      const ky = keyItem.y + Math.sin(state.time * 4.5) * 4;
+      ctx.save();
+      ctx.shadowColor = "#ffd700";
+      ctx.shadowBlur = 16;
+      ctx.fillStyle = "#ffd700";
+      ctx.beginPath();
+      ctx.arc(keyItem.x, ky, keyItem.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#1a1000";
+      ctx.font = "bold 12px ui-monospace, monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("K", keyItem.x, ky + 1);
       ctx.restore();
     }
 
