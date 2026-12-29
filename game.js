@@ -4,6 +4,7 @@
 
   // HUD & Controls
   const scoreEl = document.getElementById("scoreVal");
+  const highScoreEl = document.getElementById("highScoreVal");
   const comboEl = document.getElementById("comboVal");
   const waveEl = document.getElementById("waveVal");
   const stabilityBar = document.getElementById("stabilityBar");
@@ -70,6 +71,7 @@
     mode: "menu", // "menu" | "playing" | "paused" | "gameover"
     level: 1,
     score: 0,
+    highScore: Number(localStorage.getItem("halcyon_high_score") || 0),
     combo: 1,
     wave: 1,
     stability: 100,
@@ -96,6 +98,7 @@
       radius: 22,
     },
     particles: [],
+    popups: [],
     shake: 0,
     flashTimer: 0,
     flashColor: "#38e8ff",
@@ -215,13 +218,19 @@
   }
 
   function spawnOrb() {
+    const isQuantum = Math.random() < 0.25;
     state.orbs.push({
       x: 110 + Math.random() * (canvas.width - 300),
       y: 120 + Math.random() * (canvas.height - 200),
-      radius: 11,
+      radius: isQuantum ? 14 : 11,
       life: 7.5,
       bobOffset: Math.random() * Math.PI * 2,
+      type: isQuantum ? "quantum" : "energy",
     });
+  }
+
+  function spawnPopup(x, y, text, color = "#38e8ff") {
+    state.popups.push({ x, y, text, color, life: 0.9, maxLife: 0.9 });
   }
 
   function spawnParticles(x, y, color, count = 14) {
