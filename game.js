@@ -7,6 +7,7 @@
   const highScoreEl = document.getElementById("highScoreVal");
   const comboEl = document.getElementById("comboVal");
   const waveEl = document.getElementById("waveVal");
+  const timerEl = document.getElementById("timerVal");
   const stabilityBar = document.getElementById("stabilityBar");
   const healthBar = document.getElementById("healthBar");
   const ohmsEl = document.getElementById("ohmsVal");
@@ -69,8 +70,9 @@
 
   // Game state
   const state = {
-    mode: "menu", // "menu" | "playing" | "paused" | "gameover"
+    mode: "menu", // "menu" | "playing" | "paused" | "levelcomplete" | "gameover"
     level: 1,
+    timeLeft: 60,
     score: 0,
     highScore: Number(localStorage.getItem("halcyon_high_score") || 0),
     combo: 1,
@@ -132,6 +134,7 @@
 
   function loadLevel(lvl) {
     state.level = lvl;
+    state.timeLeft = lvl === 1 ? 60 : 75;
     state.collectedKeys = 0;
     if (lvl === 1) {
       state.walls = [
@@ -286,6 +289,8 @@
     highScoreEl.textContent = String(Math.floor(state.highScore)).padStart(5, "0");
     comboEl.textContent = `x${state.combo}`;
     waveEl.textContent = String(state.wave).padStart(2, "0");
+    timerEl.textContent = `${Math.ceil(state.timeLeft)}s`;
+    timerEl.style.color = state.timeLeft <= 15 ? "#ff4d6d" : "";
     stabilityBar.style.width = `${Math.max(0, state.stability)}%`;
     stabilityBar.classList.toggle("low", state.stability < 35);
     healthBar.style.width = `${Math.max(0, state.player.hp)}%`;
@@ -299,6 +304,19 @@
     chargePctEl.textContent = `${pct}%`;
     dischargeBtn.disabled = pct < 100;
     dischargeBtn.classList.toggle("ready", pct >= 100);
+  }
+
+  function triggerLevelComplete() {
+    state.mode = "levelcomplete";
+    const timeBonus = Math.ceil(state.timeLeft) * 10;
+    state.score += timeBonus;
+    updateHUD();
+    playTone(740, 0.22, "triangle", 0.1);
+    statusEyebrow.textContent = `SECTOR LVL ${String(state.level).padStart(2, "0")} CLEARED`;
+    statusTitle.textContent = "LEVEL COMPLETE";
+    statusDesc.innerHTML = `Time Bonus: <strong>+${timeBonus}</strong> &bull; Total Score: <strong>${Math.floor(state.score)}</strong>`;
+    resumeOrRetryBtn.textContent = "NEXT LEVEL";
+    showOverlay("status");
   }
 
   function triggerGameOver(title = "CORE DESTABILIZED") {
@@ -343,6 +361,13 @@
     state.displayResistance += (state.resistance - state.displayResistance) * Math.min(1, dt * 16);
 
     if (state.mode !== "playing") return;
+
+    state.timeLeft = Math.max(0, state.timeLeft - dt);
+    if (state.timeLeft <= 0) {
+      updateHUD();
+      triggerGameOver("TIME EXPIRED");
+      return;
+    }
 
     // Tune Rheostat with Q / E
     const tuneSpeed = 68;
@@ -445,14 +470,8 @@
       state.flashTimer = 0.25;
       state.flashColor = "#34f5a8";
       spawnParticles(ex.x, ex.y, "#34f5a8", 22);
-      playTone(740, 0.22, "triangle", 0.1);
-      // Advance to next level
-      loadLevel(state.level + 1);
-      // Reset player to start position for next sector
-      p.x = 80;
-      p.y = canvas.height / 2;
-      p.vx = 0;
-      p.vy = 0;
+      triggerLevelComplete();
+      return;
     }
 
     p.tilt += (p.vx * 0.0012 - p.tilt) * Math.min(1, dt * 12);
@@ -988,8 +1007,21 @@
 
   resumeOrRetryBtn.addEventListener("click", () => {
     ensureAudio();
-    if (state.mode === "paused") togglePause();
-    else resetGame();
+    if (state.mode === "paused") {
+      togglePause();
+    } else if (state.mode === "levelcomplete") {
+      state.mode = "playing";
+      loadLevel(state.level + 1);
+      state.player.x = 80;
+      state.player.y = canvas.height / 2;
+      state.player.vx = 0;
+      state.player.vy = 0;
+      state.pulses = [];
+      showOverlay("none");
+      updateHUD();
+    } else {
+      resetGame();
+    }
   });
 
   returnMenuBtn.addEventListener("click", () => {
