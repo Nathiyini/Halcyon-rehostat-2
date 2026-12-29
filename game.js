@@ -152,7 +152,7 @@
 
   function loadLevel(lvl) {
     state.level = lvl;
-    state.timeLeft = lvl === 1 ? 60 : lvl === 2 ? 75 : lvl === 3 ? 90 : 110;
+    state.timeLeft = lvl === 1 ? 60 : lvl === 2 ? 75 : lvl === 3 ? 90 : lvl === 4 ? 110 : 120;
     state.collectedKeys = 0;
     state.switches = [];
     state.energyPuzzles = [];
@@ -269,7 +269,7 @@
         { x: 520, y: 200, baseW: 20, baseH: 100, w: 20, h: 100, minScale: 0.35, maxScale: 1.35, speed: 2.5, axis: "h" },
       ];
       state.exitPoint = { x: canvas.width - 72, y: 160, radius: 22 };
-    } else {
+    } else if (lvl === 4) {
       // Level 4: Complex Multi-Stage Puzzle Layout
       state.walls = [
         { x: 180, y: 100, w: 22, h: 160 },
@@ -321,6 +321,65 @@
         { x: 430, y: 210, baseW: 100, baseH: 20, w: 100, h: 20, minScale: 0.35, maxScale: 1.4, speed: 2.8, axis: "w" },
       ];
       state.exitPoint = { x: canvas.width - 68, y: 260, radius: 22 };
+    } else {
+      // Level 5: Advanced Puzzle & Hazard Gauntlet
+      state.walls = [
+        { x: 170, y: 100, w: 22, h: 150 },
+        { x: 170, y: 330, w: 22, h: 150 },
+        { x: 360, y: 180, w: 22, h: 190 },
+        { x: 560, y: 100, w: 22, h: 150 },
+        { x: 560, y: 330, w: 22, h: 150 },
+      ];
+      state.hiddenWalls = [
+        { x: 170, y: 250, w: 22, h: 80 },
+        { x: 560, y: 250, w: 22, h: 80 },
+      ];
+      state.movingPlatforms = [
+        { baseX: 265, baseY: 160, x: 265, y: 160, w: 20, h: 110, axis: "y", range: 75, speed: 2.5, phase: 0 },
+        { baseX: 465, baseY: 320, x: 465, y: 320, w: 110, h: 20, axis: "x", range: 70, speed: 2.7, phase: 1.2 },
+      ];
+      state.changingPlatforms = [
+        { x: 410, y: 170, baseW: 110, baseH: 20, w: 110, h: 20, minScale: 0.35, maxScale: 1.4, speed: 3.0, axis: "w" },
+        { x: 640, y: 220, baseW: 20, baseH: 100, w: 20, h: 100, minScale: 0.35, maxScale: 1.35, speed: 2.8, axis: "h" },
+      ];
+      state.timedDoors = [
+        { x: 360, y: 100, w: 18, h: 80, cycle: 3.2, openDuration: 1.5, phase: 0, open: false },
+        { x: 360, y: 370, w: 18, h: 110, cycle: 3.2, openDuration: 1.5, phase: 1.6, open: false },
+      ];
+      state.movingObstacles = [
+        { baseX: 270, baseY: 390, x: 270, y: 390, radius: 14, axis: "x", range: 75, speed: 2.9, phase: 0 },
+        { baseX: 465, baseY: 230, x: 465, y: 230, radius: 14, axis: "y", range: 95, speed: 2.8, phase: 0.7 },
+        { baseX: 690, baseY: 260, x: 690, y: 260, radius: 15, axis: "y", range: 130, speed: 3.0, phase: 1.4 },
+      ];
+      state.dynamicHazards = [
+        { x: 215, y: 250, w: 120, h: 18, cycle: 3.2, warnStart: 1.2, activeStart: 2.0, phase: 0, state: "idle" },
+        { x: 605, y: 160, w: 18, h: 130, cycle: 3.2, warnStart: 1.2, activeStart: 2.0, phase: 1.6, state: "idle" },
+      ];
+      state.switches = [
+        { x: 110, y: 140, radius: 15, active: false, label: "SW1" },
+        { x: 275, y: 440, radius: 15, active: false, label: "T-SW1", timed: true, duration: 13.0, timer: 0 },
+        { x: 470, y: 130, radius: 15, active: false, label: "T-SW2", timed: true, duration: 13.0, timer: 0 },
+      ];
+      state.energyPuzzles = [
+        { x: 270, y: 130, radius: 20, targetOhms: 15, band: 9, solved: false },
+        { x: 650, y: 410, radius: 20, targetOhms: 90, band: 9, solved: false },
+      ];
+      state.keyItems = [
+        { x: 110, y: 430, radius: 12, collected: false },
+        { x: 470, y: 430, radius: 12, collected: false },
+      ];
+      state.secretPassages = [
+        { x1: 110, y1: 290, x2: 470, y2: 290, radius: 15, cooldown: 0 },
+        { x1: 275, y1: 290, x2: 650, y2: 130, radius: 15, cooldown: 0 },
+      ];
+      state.checkpoints = [
+        { x: 390, y: 260, radius: 18, active: false },
+      ];
+      state.doors = [
+        { x: 755, y: 120, w: 20, h: 130, requiredKeys: 2, requiresSwitches: false, requiresPuzzle: false, open: false },
+        { x: 755, y: 250, w: 20, h: 150, requiredKeys: 0, requiresSwitches: true, requiresPuzzle: true, open: false },
+      ];
+      state.exitPoint = { x: canvas.width - 65, y: 260, radius: 22 };
     }
   }
 
@@ -513,13 +572,13 @@
     const timeBonus = Math.ceil(state.timeLeft) * 10;
     state.score += timeBonus;
     if (state.level + 1 > state.unlockedLevel) {
-      state.unlockedLevel = Math.min(4, state.level + 1);
+      state.unlockedLevel = Math.min(5, state.level + 1);
       localStorage.setItem("halcyon_unlocked_level", String(state.unlockedLevel));
       updateLevelButtons();
     }
     updateHUD();
     playTone(740, 0.22, "triangle", 0.1);
-    if (state.level >= 4) {
+    if (state.level >= 5) {
       statusEyebrow.textContent = "ALL SECTORS STABILIZED";
       statusTitle.textContent = "HALCYON VICTORY";
       statusDesc.innerHTML = `Time Bonus: <strong>+${timeBonus}</strong> &bull; Final Score: <strong>${Math.floor(state.score)}</strong>`;
@@ -1596,7 +1655,7 @@
     if (state.mode === "paused") {
       togglePause();
     } else if (state.mode === "levelcomplete") {
-      if (state.level >= 4) {
+      if (state.level >= 5) {
         resetGame(1);
       } else {
         state.mode = "playing";
