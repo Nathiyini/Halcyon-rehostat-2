@@ -42,20 +42,68 @@
     <main class="stage-wrap">
       <canvas id="gameCanvas" width="960" height="540"></canvas>
 
-      <div id="overlay" class="overlay">
-        <div class="overlay-card">
-          <p class="eyebrow">2D ENERGY REGULATION SIMULATOR</p>
-          <h2 id="overlayTitle">HALCYON RHEOSTAT</h2>
-          <p id="overlayDesc" class="desc">
-            Incoming energy waves carry a target resistance. Slide the <strong>Rheostat</strong>
-            into the glowing <strong>Halcyon Band</strong> to harmonize the core.
+      <!-- Premium Main Menu Overlay -->
+      <div id="menuOverlay" class="overlay">
+        <div class="menu-card">
+          <div class="menu-badge">SECTOR 07 // QUANTUM GRID</div>
+          <h2 class="menu-title">HALCYON <span>RHEOSTAT</span></h2>
+          <p class="menu-subtitle">
+            Pilot the Cyber-Drone, harvest stray energy orbs, and tune the Rheostat to stabilize the Halcyon Core.
           </p>
-          <ul class="controls-list">
-            <li><kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd> — Adjust Resistance</li>
-            <li><kbd>Mouse</kbd> / <kbd>Touch</kbd> — Drag Rheostat Slider</li>
-            <li><kbd>Space</kbd> — Discharge Capacitor (when 100%)</li>
-          </ul>
-          <button id="startBtn" class="btn-primary">INITIALIZE CORE</button>
+          <div class="menu-actions">
+            <button id="startBtn" class="btn-primary">INITIALIZE CORE</button>
+            <button id="howToBtn" class="btn-secondary">HOW TO PLAY</button>
+          </div>
+          <div class="menu-footer">
+            <span><kbd>WASD</kbd> / <kbd>Arrows</kbd> Move Drone</span>
+            <span><kbd>Q</kbd> <kbd>E</kbd> or <kbd>Slider</kbd> Tune Ω</span>
+            <span><kbd>Space</kbd> Discharge</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Game Instructions Modal -->
+      <div id="instructionsOverlay" class="overlay hidden">
+        <div class="menu-card instructions-card">
+          <p class="eyebrow">OPERATOR BRIEFING</p>
+          <h2 class="modal-title">HOW TO PLAY</h2>
+          <div class="instructions-grid">
+            <div class="inst-item">
+              <div class="inst-icon">🛸</div>
+              <div>
+                <h3>1. Pilot the Drone</h3>
+                <p>Use <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or <kbd>Arrow Keys</kbd> to fly around the chamber and collect glowing <strong>Energy Orbs</strong> for bonus points &amp; charge.</p>
+              </div>
+            </div>
+            <div class="inst-item">
+              <div class="inst-icon">⚡</div>
+              <div>
+                <h3>2. Tune the Rheostat</h3>
+                <p>Use <kbd>Q</kbd>/<kbd>E</kbd> or drag the <strong>Rheostat Slider</strong> to align your resistance (<code>Ω</code>) with the green <strong>Halcyon Band</strong> before pulses hit the Core.</p>
+              </div>
+            </div>
+            <div class="inst-item">
+              <div class="inst-icon">💥</div>
+              <div>
+                <h3>3. Capacitor Discharge</h3>
+                <p>When Charge reaches <code>100%</code>, press <kbd>Space</kbd> or click <strong>DISCHARGE</strong> to clear all active pulses and restore Core stability.</p>
+              </div>
+            </div>
+          </div>
+          <button id="backToMenuBtn" class="btn-primary">BACK TO MENU</button>
+        </div>
+      </div>
+
+      <!-- Game Over / Pause Overlay -->
+      <div id="statusOverlay" class="overlay hidden">
+        <div class="menu-card">
+          <p id="statusEyebrow" class="eyebrow">SYSTEM ALERT</p>
+          <h2 id="statusTitle" class="modal-title">CORE DESTABILIZED</h2>
+          <p id="statusDesc" class="menu-subtitle"></p>
+          <div class="menu-actions">
+            <button id="resumeOrRetryBtn" class="btn-primary">REBOOT CORE</button>
+            <button id="returnMenuBtn" class="btn-secondary">MAIN MENU</button>
+          </div>
         </div>
       </div>
     </main>

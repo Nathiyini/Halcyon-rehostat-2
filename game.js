@@ -2,7 +2,7 @@
   const canvas = document.getElementById("gameCanvas");
   const ctx = canvas.getContext("2d");
 
-  // UI elements
+  // HUD & Controls
   const scoreEl = document.getElementById("scoreVal");
   const comboEl = document.getElementById("comboVal");
   const waveEl = document.getElementById("waveVal");
@@ -12,14 +12,23 @@
   const slider = document.getElementById("rheostatSlider");
   const dischargeBtn = document.getElementById("dischargeBtn");
   const chargePctEl = document.getElementById("chargePct");
-  const overlay = document.getElementById("overlay");
-  const overlayTitle = document.getElementById("overlayTitle");
-  const overlayDesc = document.getElementById("overlayDesc");
-  const startBtn = document.getElementById("startBtn");
   const pauseBtn = document.getElementById("pauseBtn");
   const muteBtn = document.getElementById("muteBtn");
 
-  // Audio synthesizer (Web Audio API)
+  // Overlays & Menu Buttons
+  const menuOverlay = document.getElementById("menuOverlay");
+  const instructionsOverlay = document.getElementById("instructionsOverlay");
+  const statusOverlay = document.getElementById("statusOverlay");
+  const statusEyebrow = document.getElementById("statusEyebrow");
+  const statusTitle = document.getElementById("statusTitle");
+  const statusDesc = document.getElementById("statusDesc");
+  const startBtn = document.getElementById("startBtn");
+  const howToBtn = document.getElementById("howToBtn");
+  const backToMenuBtn = document.getElementById("backToMenuBtn");
+  const resumeOrRetryBtn = document.getElementById("resumeOrRetryBtn");
+  const returnMenuBtn = document.getElementById("returnMenuBtn");
+
+  // Web Audio API synthesizer
   let audioCtx = null;
   let muted = false;
 
@@ -47,56 +56,95 @@
     osc.stop(audioCtx.currentTime + duration);
   }
 
+  // Ambient futuristic motes
+  const motes = Array.from({ length: 42 }, () => ({
+    x: Math.random() * canvas.width,
+    y: Math.random() * canvas.height,
+    r: 1 + Math.random() * 2,
+    vx: -12 - Math.random() * 24,
+    alpha: 0.15 + Math.random() * 0.45,
+  }));
+
   // Game state
   const state = {
-    running: false,
-    paused: false,
+    mode: "menu", // "menu" | "playing" | "paused" | "gameover"
     score: 0,
     combo: 1,
     wave: 1,
     stability: 100,
     charge: 0,
     resistance: 50,
-    targetResistance: 50,
+    displayResistance: 50,
     bandWidth: 14,
     time: 0,
     spawnTimer: 0,
+    orbTimer: 2.5,
     waveProgress: 0,
     wavesPerLevel: 10,
     pulses: [],
+    orbs: [],
     particles: [],
-    keys: { left: false, right: false },
+    shake: 0,
     flashTimer: 0,
     flashColor: "#38e8ff",
+    keys: {
+      up: false,
+      down: false,
+      left: false,
+      right: false,
+      tuneDown: false,
+      tuneUp: false,
+    },
+    player: {
+      x: 240,
+      y: canvas.height / 2,
+      vx: 0,
+      vy: 0,
+      radius: 18,
+      tilt: 0,
+      trail: [],
+    },
   };
 
+  function showOverlay(which) {
+    menuOverlay.classList.toggle("hidden", which !== "menu");
+    instructionsOverlay.classList.toggle("hidden", which !== "instructions");
+    statusOverlay.classList.toggle("hidden", which !== "status");
+  }
+
   function resetGame() {
-    state.running = true;
-    state.paused = false;
+    state.mode = "playing";
     state.score = 0;
     state.combo = 1;
     state.wave = 1;
     state.stability = 100;
     state.charge = 0;
     state.resistance = 50;
-    state.targetResistance = 50;
-    state.bandWidth = 14;
-    state.time = 0;
+    state.displayResistance = 50;
     state.spawnTimer = 0.6;
+    state.orbTimer = 2.0;
     state.waveProgress = 0;
     state.pulses = [];
+    state.orbs = [];
     state.particles = [];
+    state.shake = 0;
     state.flashTimer = 0;
+    state.player.x = 240;
+    state.player.y = canvas.height / 2;
+    state.player.vx = 0;
+    state.player.vy = 0;
+    state.player.tilt = 0;
+    state.player.trail = [];
     slider.value = 50;
     pauseBtn.textContent = "⏸";
-    overlay.classList.add("hidden");
+    showOverlay("none");
     updateHUD();
   }
 
   function spawnPulse() {
     const margin = 12;
     const target = Math.floor(margin + Math.random() * (100 - margin * 2));
-    const speed = 155 + state.wave * 18;
+    const speed = 150 + state.wave * 18;
     state.pulses.push({
       x: 40,
       y: canvas.height / 2,
@@ -108,16 +156,26 @@
     });
   }
 
+  function spawnOrb() {
+    state.orbs.push({
+      x: 110 + Math.random() * (canvas.width - 300),
+      y: 120 + Math.random() * (canvas.height - 200),
+      radius: 11,
+      life: 7.5,
+      bobOffset: Math.random() * Math.PI * 2,
+    });
+  }
+
   function spawnParticles(x, y, color, count = 14) {
     for (let i = 0; i < count; i++) {
       const angle = Math.random() * Math.PI * 2;
-      const spd = 40 + Math.random() * 160;
+      const spd = 45 + Math.random() * 170;
       state.particles.push({
         x,
         y,
         vx: Math.cos(angle) * spd,
         vy: Math.sin(angle) * spd,
-        life: 0.4 + Math.random() * 0.4,
+        life: 0.35 + Math.random() * 0.45,
         maxLife: 0.8,
         color,
         size: 2 + Math.random() * 3,
@@ -126,15 +184,15 @@
   }
 
   function triggerDischarge() {
-    if (!state.running || state.paused || state.charge < 100) return;
+    if (state.mode !== "playing" || state.charge < 100) return;
     state.charge = 0;
     state.stability = Math.min(100, state.stability + 20);
     state.flashTimer = 0.35;
     state.flashColor = "#ffb84d";
+    state.shake = 9;
     playTone(520, 0.25, "triangle", 0.12);
     playTone(780, 0.3, "sine", 0.08);
 
-    // Clear all active pulses with bonus points
     for (const p of state.pulses) {
       if (!p.resolved) {
         p.resolved = true;
@@ -163,51 +221,124 @@
     dischargeBtn.classList.toggle("ready", pct >= 100);
   }
 
-  function gameOver() {
-    state.running = false;
+  function triggerGameOver() {
+    state.mode = "gameover";
     playTone(140, 0.4, "sawtooth", 0.1);
-    overlayTitle.textContent = "CORE DESTABILIZED";
-    overlayDesc.innerHTML = `Final Score: <strong>${Math.floor(state.score)}</strong> &bull; Reached Wave <strong>${state.wave}</strong>`;
-    startBtn.textContent = "REBOOT CORE";
-    overlay.classList.remove("hidden");
+    statusEyebrow.textContent = "SYSTEM ALERT";
+    statusTitle.textContent = "CORE DESTABILIZED";
+    statusDesc.innerHTML = `Final Score: <strong>${Math.floor(state.score)}</strong> &bull; Reached Wave <strong>${state.wave}</strong>`;
+    resumeOrRetryBtn.textContent = "REBOOT CORE";
+    showOverlay("status");
+  }
+
+  function togglePause() {
+    if (state.mode === "playing") {
+      state.mode = "paused";
+      pauseBtn.textContent = "▶";
+      statusEyebrow.textContent = "SIMULATION PAUSED";
+      statusTitle.textContent = "CORE STANDBY";
+      statusDesc.textContent = "Take a breather or adjust your strategy before resuming.";
+      resumeOrRetryBtn.textContent = "RESUME";
+      showOverlay("status");
+    } else if (state.mode === "paused") {
+      state.mode = "playing";
+      pauseBtn.textContent = "⏸";
+      showOverlay("none");
+    }
   }
 
   function update(dt) {
-    if (!state.running || state.paused) return;
     state.time += dt;
 
-    // Keyboard resistance control
-    const keySpeed = 68;
-    if (state.keys.left) {
-      state.resistance = Math.max(0, state.resistance - keySpeed * dt);
+    // Ambient motes always animate for a living background
+    for (const m of motes) {
+      m.x += m.vx * dt;
+      if (m.x < -10) {
+        m.x = canvas.width + 10;
+        m.y = Math.random() * canvas.height;
+      }
+    }
+
+    // Smooth needle interpolation
+    state.displayResistance += (state.resistance - state.displayResistance) * Math.min(1, dt * 16);
+
+    if (state.mode !== "playing") return;
+
+    // Tune Rheostat with Q / E
+    const tuneSpeed = 68;
+    if (state.keys.tuneDown) {
+      state.resistance = Math.max(0, state.resistance - tuneSpeed * dt);
       slider.value = Math.round(state.resistance);
     }
-    if (state.keys.right) {
-      state.resistance = Math.min(100, state.resistance + keySpeed * dt);
+    if (state.keys.tuneUp) {
+      state.resistance = Math.min(100, state.resistance + tuneSpeed * dt);
       slider.value = Math.round(state.resistance);
     }
 
-    // Spawn pulses
+    // Player Drone smooth physics
+    const p = state.player;
+    const accel = 1350;
+    const friction = 0.86;
+    if (state.keys.left) p.vx -= accel * dt;
+    if (state.keys.right) p.vx += accel * dt;
+    if (state.keys.up) p.vy -= accel * dt;
+    if (state.keys.down) p.vy += accel * dt;
+
+    p.vx *= Math.pow(friction, dt * 60);
+    p.vy *= Math.pow(friction, dt * 60);
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+
+    // Clamp player inside chamber
+    p.x = Math.max(40, Math.min(canvas.width - 190, p.x));
+    p.y = Math.max(105, Math.min(canvas.height - 36, p.y));
+    p.tilt += (p.vx * 0.0012 - p.tilt) * Math.min(1, dt * 12);
+
+    p.trail.push({ x: p.x, y: p.y, life: 0.25 });
+    for (const t of p.trail) t.life -= dt;
+    p.trail = p.trail.filter((t) => t.life > 0);
+
+    // Spawn & collect Energy Orbs
+    state.orbTimer -= dt;
+    if (state.orbTimer <= 0 && state.orbs.length < 3) {
+      spawnOrb();
+      state.orbTimer = 3.2 + Math.random() * 2.0;
+    }
+
+    for (let i = state.orbs.length - 1; i >= 0; i--) {
+      const orb = state.orbs[i];
+      orb.life -= dt;
+      const dist = Math.hypot(p.x - orb.x, p.y - orb.y);
+      if (dist < p.radius + orb.radius + 4) {
+        state.score += 75 * state.combo;
+        state.charge = Math.min(100, state.charge + 14);
+        spawnParticles(orb.x, orb.y, "#38e8ff", 12);
+        playTone(680, 0.09, "sine", 0.07);
+        state.orbs.splice(i, 1);
+      } else if (orb.life <= 0) {
+        state.orbs.splice(i, 1);
+      }
+    }
+
+    // Spawn & update Halcyon Pulses
     state.spawnTimer -= dt;
     if (state.spawnTimer <= 0) {
       spawnPulse();
       state.spawnTimer = Math.max(0.75, 2.0 - state.wave * 0.11);
     }
 
-    const coreX = canvas.width - 130;
+    const coreX = canvas.width - 125;
     const coreY = canvas.height / 2;
 
-    // Update pulses
-    for (const p of state.pulses) {
-      if (p.resolved) continue;
-      p.x += p.speed * dt;
+    for (const pulse of state.pulses) {
+      if (pulse.resolved) continue;
+      pulse.x += pulse.speed * dt;
 
-      if (p.x >= coreX - 24) {
-        p.resolved = true;
-        const diff = Math.abs(state.resistance - p.target);
-        if (diff <= p.band) {
-          // Harmonized!
-          const accuracyBonus = Math.round((1 - diff / p.band) * 50);
+      if (pulse.x >= coreX - 24) {
+        pulse.resolved = true;
+        const diff = Math.abs(state.resistance - pulse.target);
+        if (diff <= pulse.band) {
+          const accuracyBonus = Math.round((1 - diff / pulse.band) * 50);
           state.score += (100 + accuracyBonus) * state.combo;
           state.combo = Math.min(12, state.combo + 1);
           state.stability = Math.min(100, state.stability + 2.5);
@@ -217,11 +348,11 @@
           spawnParticles(coreX, coreY, "#34f5a8", 16);
           playTone(360 + state.combo * 35, 0.12, "sine", 0.08);
         } else {
-          // Mismatch!
           state.combo = 1;
           state.stability -= 16;
           state.flashTimer = 0.25;
           state.flashColor = "#ff4d6d";
+          state.shake = 7;
           spawnParticles(coreX, coreY, "#ff4d6d", 20);
           playTone(130, 0.18, "sawtooth", 0.09);
         }
@@ -235,9 +366,8 @@
       }
     }
 
-    state.pulses = state.pulses.filter((p) => !p.resolved);
+    state.pulses = state.pulses.filter((pulse) => !pulse.resolved);
 
-    // Update particles
     for (const pt of state.particles) {
       pt.x += pt.vx * dt;
       pt.y += pt.vy * dt;
@@ -246,22 +376,25 @@
     state.particles = state.particles.filter((pt) => pt.life > 0);
 
     if (state.flashTimer > 0) state.flashTimer -= dt;
+    if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 28);
 
     if (state.stability <= 0) {
       state.stability = 0;
       updateHUD();
-      gameOver();
+      triggerGameOver();
       return;
     }
 
     updateHUD();
   }
 
-  function drawGrid() {
-    ctx.strokeStyle = "rgba(56, 232, 255, 0.05)";
+  function drawEnvironment() {
+    // Parallax cyber-grid
+    ctx.strokeStyle = "rgba(56, 232, 255, 0.045)";
     ctx.lineWidth = 1;
-    const step = 40;
-    for (let x = 0; x < canvas.width; x += step) {
+    const step = 44;
+    const offset = (state.time * 18) % step;
+    for (let x = -offset; x < canvas.width; x += step) {
       ctx.beginPath();
       ctx.moveTo(x, 0);
       ctx.lineTo(x, canvas.height);
@@ -273,14 +406,88 @@
       ctx.lineTo(canvas.width, y);
       ctx.stroke();
     }
+
+    // Ambient data motes
+    for (const m of motes) {
+      ctx.fillStyle = `rgba(56, 232, 255, ${m.alpha})`;
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Futuristic conduit pillars
+    ctx.fillStyle = "rgba(14, 24, 36, 0.7)";
+    ctx.strokeStyle = "rgba(56, 232, 255, 0.14)";
+    ctx.lineWidth = 1;
+    for (const px of [180, 420, 660]) {
+      ctx.fillRect(px - 10, 0, 20, 45);
+      ctx.strokeRect(px - 10, 0, 20, 45);
+      ctx.fillRect(px - 10, canvas.height - 32, 20, 32);
+      ctx.strokeRect(px - 10, canvas.height - 32, 20, 32);
+    }
+  }
+
+  function drawPlayer() {
+    const p = state.player;
+    const bob = Math.sin(state.time * 5) * 3;
+
+    // Thruster trail
+    for (const t of p.trail) {
+      const alpha = (t.life / 0.25) * 0.35;
+      ctx.fillStyle = `rgba(56, 232, 255, ${alpha})`;
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, 7 * (t.life / 0.25), 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.save();
+    ctx.translate(p.x, p.y + bob);
+    ctx.rotate(p.tilt);
+
+    // Outer energy ring
+    ctx.strokeStyle = "rgba(56, 232, 255, 0.55)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, p.radius + 4, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Drone chassis
+    ctx.shadowColor = "#38e8ff";
+    ctx.shadowBlur = 14;
+    ctx.fillStyle = "#102033";
+    ctx.strokeStyle = "#38e8ff";
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(0, -15);
+    ctx.lineTo(16, 4);
+    ctx.lineTo(0, 14);
+    ctx.lineTo(-16, 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Glowing visor core
+    ctx.fillStyle = "#34f5a8";
+    ctx.beginPath();
+    ctx.arc(0, 0, 5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
   }
 
   function draw() {
+    ctx.save();
+    if (state.shake > 0) {
+      const sx = (Math.random() - 0.5) * state.shake;
+      const sy = (Math.random() - 0.5) * state.shake;
+      ctx.translate(sx, sy);
+    }
+
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    drawGrid();
+    drawEnvironment();
 
     const midY = canvas.height / 2;
-    const coreX = canvas.width - 130;
+    const coreX = canvas.width - 125;
 
     // Main conduit line
     ctx.strokeStyle = "#1b2e42";
@@ -290,22 +497,22 @@
     ctx.lineTo(coreX, midY);
     ctx.stroke();
 
-    // Animated oscilloscope wave along conduit
+    // Animated oscilloscope wave
     ctx.strokeStyle = "rgba(56, 232, 255, 0.35)";
     ctx.lineWidth = 2;
     ctx.beginPath();
     for (let x = 30; x <= coreX; x += 6) {
-      const amp = 6 + (100 - state.resistance) * 0.14;
-      const freq = 0.02 + state.resistance * 0.0005;
+      const amp = 6 + (100 - state.displayResistance) * 0.14;
+      const freq = 0.02 + state.displayResistance * 0.0005;
       const y = midY + Math.sin(x * freq - state.time * 7) * amp;
       if (x === 30) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     }
     ctx.stroke();
 
-    // Rheostat Resistance Gauge (bottom-left / center-left)
+    // Rheostat Resistance Gauge
     const gaugeX = 90;
-    const gaugeY = 70;
+    const gaugeY = 58;
     const gaugeW = canvas.width - 280;
     const gaugeH = 18;
 
@@ -315,7 +522,6 @@
     ctx.fillRect(gaugeX, gaugeY, gaugeW, gaugeH);
     ctx.strokeRect(gaugeX, gaugeY, gaugeW, gaugeH);
 
-    // Draw target Halcyon Band for the nearest pulse
     const nextPulse = state.pulses.find((p) => !p.resolved);
     if (nextPulse) {
       const bandLeft = ((nextPulse.target - nextPulse.band) / 100) * gaugeW;
@@ -329,10 +535,26 @@
       ctx.strokeRect(bx, gaugeY, bw, gaugeH);
     }
 
-    // Current Rheostat needle
-    const needleX = gaugeX + (state.resistance / 100) * gaugeW;
+    const needleX = gaugeX + (state.displayResistance / 100) * gaugeW;
     ctx.fillStyle = "#38e8ff";
     ctx.fillRect(needleX - 3, gaugeY - 5, 6, gaugeH + 10);
+
+    // Draw Energy Orbs
+    for (const orb of state.orbs) {
+      const oy = orb.y + Math.sin(state.time * 4 + orb.bobOffset) * 4;
+      ctx.save();
+      ctx.shadowColor = "#38e8ff";
+      ctx.shadowBlur = 16;
+      ctx.fillStyle = "#38e8ff";
+      ctx.beginPath();
+      ctx.arc(orb.x, oy, orb.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(orb.x, oy, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
 
     // Draw incoming pulses
     for (const p of state.pulses) {
@@ -355,7 +577,7 @@
       ctx.fillText(`${p.target}Ω`, p.x, p.y);
     }
 
-    // Draw Halcyon Core
+    // Draw Halcyon Core with rotating rings
     ctx.save();
     const coreRadius = 46 + Math.sin(state.time * 4) * 2.5;
     const coreColor =
@@ -365,6 +587,18 @@
           ? "#ff4d6d"
           : "#38e8ff";
 
+    ctx.translate(coreX, midY);
+    ctx.rotate(state.time * 0.6);
+    ctx.strokeStyle = "rgba(56, 232, 255, 0.25)";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([12, 10]);
+    ctx.beginPath();
+    ctx.arc(0, 0, coreRadius + 14, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+
+    ctx.save();
     ctx.shadowColor = coreColor;
     ctx.shadowBlur = 28;
     ctx.strokeStyle = coreColor;
@@ -372,7 +606,6 @@
     ctx.beginPath();
     ctx.arc(coreX, midY, coreRadius, 0, Math.PI * 2);
     ctx.stroke();
-
     ctx.fillStyle = "rgba(13, 24, 36, 0.9)";
     ctx.fill();
     ctx.restore();
@@ -384,6 +617,11 @@
     ctx.fillStyle = "#38e8ff";
     ctx.fillText(`${Math.round(state.stability)}%`, coreX, midY + 12);
 
+    // Draw Player Drone
+    if (state.mode === "playing" || state.mode === "paused") {
+      drawPlayer();
+    }
+
     // Draw particles
     for (const pt of state.particles) {
       ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
@@ -393,6 +631,7 @@
       ctx.fill();
     }
     ctx.globalAlpha = 1;
+    ctx.restore();
   }
 
   let lastTime = performance.now();
@@ -404,7 +643,7 @@
     requestAnimationFrame(loop);
   }
 
-  // Event listeners
+  // Event Listeners
   slider.addEventListener("input", (e) => {
     state.resistance = Number(e.target.value);
     updateHUD();
@@ -413,15 +652,26 @@
   window.addEventListener("keydown", (e) => {
     if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") state.keys.left = true;
     if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") state.keys.right = true;
+    if (e.key === "ArrowUp" || e.key === "w" || e.key === "W") state.keys.up = true;
+    if (e.key === "ArrowDown" || e.key === "s" || e.key === "S") state.keys.down = true;
+    if (e.key === "q" || e.key === "Q") state.keys.tuneDown = true;
+    if (e.key === "e" || e.key === "E") state.keys.tuneUp = true;
     if (e.code === "Space") {
       e.preventDefault();
       triggerDischarge();
+    }
+    if (e.key === "Escape" && (state.mode === "playing" || state.mode === "paused")) {
+      togglePause();
     }
   });
 
   window.addEventListener("keyup", (e) => {
     if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") state.keys.left = false;
     if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") state.keys.right = false;
+    if (e.key === "ArrowUp" || e.key === "w" || e.key === "W") state.keys.up = false;
+    if (e.key === "ArrowDown" || e.key === "s" || e.key === "S") state.keys.down = false;
+    if (e.key === "q" || e.key === "Q") state.keys.tuneDown = false;
+    if (e.key === "e" || e.key === "E") state.keys.tuneUp = false;
   });
 
   dischargeBtn.addEventListener("click", triggerDischarge);
@@ -431,17 +681,28 @@
     resetGame();
   });
 
-  pauseBtn.addEventListener("click", () => {
-    if (!state.running) return;
-    state.paused = !state.paused;
-    pauseBtn.textContent = state.paused ? "▶" : "⏸";
+  howToBtn.addEventListener("click", () => showOverlay("instructions"));
+  backToMenuBtn.addEventListener("click", () => showOverlay("menu"));
+
+  resumeOrRetryBtn.addEventListener("click", () => {
+    ensureAudio();
+    if (state.mode === "paused") togglePause();
+    else resetGame();
   });
+
+  returnMenuBtn.addEventListener("click", () => {
+    state.mode = "menu";
+    showOverlay("menu");
+  });
+
+  pauseBtn.addEventListener("click", togglePause);
 
   muteBtn.addEventListener("click", () => {
     muted = !muted;
     muteBtn.textContent = muted ? "🔇" : "🔊";
   });
 
+  showOverlay("menu");
   updateHUD();
   requestAnimationFrame(loop);
 })();
