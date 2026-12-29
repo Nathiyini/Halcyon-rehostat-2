@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HALCYON RHEOSTAT</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="hud-bar">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <h1>HALCYON RHEOSTAT</h1>
+      </div>
+      <div class="hud-metrics">
+        <div class="metric">
+          <span class="label">SCORE</span>
+          <span id="scoreVal" class="value">00000</span>
+        </div>
+        <div class="metric">
+          <span class="label">COMBO</span>
+          <span id="comboVal" class="value">x1</span>
+        </div>
+        <div class="metric">
+          <span class="label">WAVE</span>
+          <span id="waveVal" class="value">01</span>
+        </div>
+        <div class="metric">
+          <span class="label">STABILITY</span>
+          <div class="bar-wrap">
+            <div id="stabilityBar" class="bar-fill" style="width: 100%"></div>
+          </div>
+        </div>
+      </div>
+      <div class="hud-actions">
+        <button id="muteBtn" class="btn-icon" title="Toggle Audio" aria-label="Toggle Audio">🔊</button>
+        <button id="pauseBtn" class="btn-icon" title="Pause / Resume" aria-label="Pause">⏸</button>
+      </div>
+    </header>
+
+    <main class="stage-wrap">
+      <canvas id="gameCanvas" width="960" height="540"></canvas>
+
+      <div id="overlay" class="overlay">
+        <div class="overlay-card">
+          <p class="eyebrow">2D ENERGY REGULATION SIMULATOR</p>
+          <h2 id="overlayTitle">HALCYON RHEOSTAT</h2>
+          <p id="overlayDesc" class="desc">
+            Incoming energy waves carry a target resistance. Slide the <strong>Rheostat</strong>
+            into the glowing <strong>Halcyon Band</strong> to harmonize the core.
+          </p>
+          <ul class="controls-list">
+            <li><kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd> — Adjust Resistance</li>
+            <li><kbd>Mouse</kbd> / <kbd>Touch</kbd> — Drag Rheostat Slider</li>
+            <li><kbd>Space</kbd> — Discharge Capacitor (when 100%)</li>
+          </ul>
+          <button id="startBtn" class="btn-primary">INITIALIZE CORE</button>
+        </div>
+      </div>
+    </main>
+
+    <footer class="control-deck">
+      <div class="readout-group">
+        <div class="readout">
+          <span class="label">RESISTANCE</span>
+          <span id="ohmsVal" class="value mono">50 Ω</span>
+        </div>
+        <div class="readout">
+          <span class="label">TARGET BAND</span>
+          <span id="targetVal" class="value mono">-- Ω</span>
+        </div>
+      </div>
+
+      <div class="slider-wrap">
+        <input
+          id="rheostatSlider"
+          type="range"
+          min="0"
+          max="100"
+          value="50"
+          step="1"
+          aria-label="Rheostat Resistance"
+        />
+        <div class="slider-ticks">
+          <span>0 Ω</span>
+          <span>25 Ω</span>
+          <span>50 Ω</span>
+          <span>75 Ω</span>
+          <span>100 Ω</span>
+        </div>
+      </div>
+
+      <button id="dischargeBtn" class="btn-discharge" disabled>
+        <span>DISCHARGE</span>
+        <span id="chargePct" class="charge-pct">0%</span>
+      </button>
+    </footer>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
