@@ -8,6 +8,7 @@
   const comboEl = document.getElementById("comboVal");
   const waveEl = document.getElementById("waveVal");
   const stabilityBar = document.getElementById("stabilityBar");
+  const healthBar = document.getElementById("healthBar");
   const ohmsEl = document.getElementById("ohmsVal");
   const targetEl = document.getElementById("targetVal");
   const slider = document.getElementById("rheostatSlider");
@@ -117,6 +118,8 @@
       vy: 0,
       radius: 18,
       tilt: 0,
+      hp: 100,
+      invuln: 0,
       trail: [],
     },
   };
@@ -196,6 +199,8 @@
     state.player.vx = 0;
     state.player.vy = 0;
     state.player.tilt = 0;
+    state.player.hp = 100;
+    state.player.invuln = 0;
     state.player.trail = [];
     slider.value = 50;
     pauseBtn.textContent = "⏸";
@@ -283,6 +288,8 @@
     waveEl.textContent = String(state.wave).padStart(2, "0");
     stabilityBar.style.width = `${Math.max(0, state.stability)}%`;
     stabilityBar.classList.toggle("low", state.stability < 35);
+    healthBar.style.width = `${Math.max(0, state.player.hp)}%`;
+    healthBar.classList.toggle("low", state.player.hp < 35);
     ohmsEl.textContent = `${Math.round(state.resistance)} Ω`;
 
     const nextPulse = state.pulses.find((p) => !p.resolved);
@@ -294,11 +301,11 @@
     dischargeBtn.classList.toggle("ready", pct >= 100);
   }
 
-  function triggerGameOver() {
+  function triggerGameOver(title = "CORE DESTABILIZED") {
     state.mode = "gameover";
     playTone(140, 0.4, "sawtooth", 0.1);
     statusEyebrow.textContent = "SYSTEM ALERT";
-    statusTitle.textContent = "CORE DESTABILIZED";
+    statusTitle.textContent = title;
     statusDesc.innerHTML = `Final Score: <strong>${Math.floor(state.score)}</strong> &bull; Reached Wave <strong>${state.wave}</strong>`;
     resumeOrRetryBtn.textContent = "REBOOT CORE";
     showOverlay("status");
@@ -393,8 +400,14 @@
     }
 
     // Wall, Moving Platform & Locked Door collision detection (Circle vs AABB)
+    if (p.invuln > 0) p.invuln = Math.max(0, p.invuln - dt);
+
     const activeDoors = state.doors.filter((d) => !d.open);
-    const colliders = [...state.walls, ...state.movingPlatforms, ...activeDoors];
+    const colliders = [
+      ...state.walls.map((w) => ({ ...w, hazardous: false })),
+      ...state.movingPlatforms.map((m) => ({ ...m, hazardous: true })),
+      ...activeDoors.map((d) => ({ ...d, hazardous: true })),
+    ];
     for (const wall of colliders) {
       const closestX = Math.max(wall.x, Math.min(p.x, wall.x + wall.w));
       const closestY = Math.max(wall.y, Math.min(p.y, wall.y + wall.h));
@@ -406,8 +419,19 @@
         const overlap = p.radius - dist;
         p.x += (dx / dist) * overlap;
         p.y += (dy / dist) * overlap;
-        if (Math.abs(dx) > Math.abs(dy)) p.vx *= -0.25;
-        else p.vy *= -0.25;
+        if (Math.abs(dx) > Math.abs(dy)) p.vx *= -0.35;
+        else p.vy *= -0.35;
+
+        if (wall.hazardous && p.invuln <= 0) {
+          p.hp = Math.max(0, p.hp - 20);
+          p.invuln = 0.75;
+          state.shake = 8;
+          state.flashTimer = 0.2;
+          state.flashColor = "#ff4d6d";
+          spawnParticles(p.x, p.y, "#ff4d6d", 14);
+          spawnPopup(p.x, p.y - 14, "-20 HP", "#ff4d6d");
+          playTone(150, 0.16, "sawtooth", 0.09);
+        }
       }
     }
 
@@ -535,10 +559,10 @@
     if (state.flashTimer > 0) state.flashTimer -= dt;
     if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 28);
 
-    if (state.stability <= 0) {
-      state.stability = 0;
+    if (state.stability <= 0 || p.hp <= 0) {
+      state.stability = Math.max(0, state.stability);
       updateHUD();
-      triggerGameOver();
+      triggerGameOver(p.hp <= 0 ? "DRONE DESTROYED" : "CORE DESTABILIZED");
       return;
     }
 
@@ -586,6 +610,7 @@
 
   function drawPlayer() {
     const p = state.player;
+    if (p.invuln > 0 && Math.floor(state.time * 16) % 2 === 0) return;
     const bob = Math.sin(state.time * 5) * 3;
 
     // Thruster trail
