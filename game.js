@@ -94,6 +94,8 @@
     doors: [],
     keyItems: [],
     hiddenWalls: [],
+    switches: [],
+    energyPuzzles: [],
     collectedKeys: 0,
     exitPoint: {
       x: canvas.width - 72,
@@ -134,8 +136,10 @@
 
   function loadLevel(lvl) {
     state.level = lvl;
-    state.timeLeft = lvl === 1 ? 60 : 75;
+    state.timeLeft = lvl === 1 ? 60 : lvl === 2 ? 75 : 90;
     state.collectedKeys = 0;
+    state.switches = [];
+    state.energyPuzzles = [];
     if (lvl === 1) {
       state.walls = [
         { x: 165, y: 145, w: 22, h: 170 },
@@ -154,8 +158,8 @@
         { x: 165, y: 315, w: 22, h: 120 },
       ];
       state.exitPoint = { x: canvas.width - 72, y: 125, radius: 22 };
-    } else {
-      // Level 2+ with moving platforms, keys, locked doors & hidden path
+    } else if (lvl === 2) {
+      // Level 2 with moving platforms, keys, locked doors & hidden path
       state.walls = [
         { x: 150, y: 110, w: 22, h: 140 },
         { x: 680, y: 290, w: 22, h: 170 },
@@ -175,6 +179,30 @@
         { x: 680, y: 160, w: 22, h: 130 },
       ];
       state.exitPoint = { x: canvas.width - 72, y: canvas.height - 95, radius: 22 };
+    } else {
+      // Level 3+: Switches & Energy Puzzles
+      state.walls = [
+        { x: 220, y: 120, w: 22, h: 190 },
+        { x: 460, y: 230, w: 22, h: 210 },
+      ];
+      state.movingPlatforms = [
+        { baseX: 340, baseY: 170, x: 340, y: 170, w: 20, h: 110, axis: "y", range: 80, speed: 2.0, phase: 0 },
+      ];
+      state.switches = [
+        { x: 140, y: 150, radius: 16, active: false, label: "SW1" },
+        { x: 390, y: 410, radius: 16, active: false, label: "SW2" },
+      ];
+      state.energyPuzzles = [
+        { x: 610, y: 175, radius: 22, targetOhms: 75, band: 10, solved: false },
+      ];
+      state.doors = [
+        { x: 740, y: 100, w: 20, h: 150, requiredKeys: 0, requiresSwitches: true, requiresPuzzle: true, open: false },
+      ];
+      state.keyItems = [];
+      state.hiddenWalls = [
+        { x: 460, y: 100, w: 22, h: 130 },
+      ];
+      state.exitPoint = { x: canvas.width - 72, y: 160, radius: 22 };
     }
   }
 
@@ -416,8 +444,39 @@
       }
     }
 
+    // Activate Switches
+    for (const sw of state.switches) {
+      if (!sw.active && Math.hypot(p.x - sw.x, p.y - sw.y) < p.radius + sw.radius) {
+        sw.active = true;
+        state.score += 150 * state.combo;
+        spawnParticles(sw.x, sw.y, "#34f5a8", 14);
+        spawnPopup(sw.x, sw.y - 12, `${sw.label} ON`, "#34f5a8");
+        playTone(620, 0.12, "triangle", 0.08);
+      }
+    }
+
+    // Solve Energy Puzzles (drone near node + Rheostat tuned to targetOhms)
+    for (const pz of state.energyPuzzles) {
+      if (!pz.solved && Math.hypot(p.x - pz.x, p.y - pz.y) < p.radius + pz.radius + 8) {
+        if (Math.abs(state.resistance - pz.targetOhms) <= pz.band) {
+          pz.solved = true;
+          const pts = 400 * state.combo;
+          state.score += pts;
+          spawnParticles(pz.x, pz.y, "#38e8ff", 22);
+          spawnPopup(pz.x, pz.y - 14, `+${pts} SOLVED`, "#38e8ff");
+          playTone(820, 0.2, "sine", 0.1);
+        }
+      }
+    }
+
+    const allSwitchesOn = state.switches.every((s) => s.active);
+    const allPuzzlesSolved = state.energyPuzzles.every((pz) => pz.solved);
+
     for (const door of state.doors) {
-      if (!door.open && state.collectedKeys >= door.requiredKeys) {
+      const keysOk = state.collectedKeys >= (door.requiredKeys || 0);
+      const swOk = !door.requiresSwitches || allSwitchesOn;
+      const pzOk = !door.requiresPuzzle || allPuzzlesSolved;
+      if (!door.open && keysOk && swOk && pzOk) {
         door.open = true;
         spawnParticles(door.x + door.w / 2, door.y + door.h / 2, "#34f5a8", 18);
         playTone(540, 0.18, "sine", 0.09);
@@ -817,6 +876,50 @@
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText("K", keyItem.x, ky + 1);
+      ctx.restore();
+    }
+
+    // Draw Switches
+    for (const sw of state.switches) {
+      const swColor = sw.active ? "#34f5a8" : "#ffb84d";
+      ctx.save();
+      ctx.shadowColor = swColor;
+      ctx.shadowBlur = 14;
+      ctx.strokeStyle = swColor;
+      ctx.lineWidth = 2.5;
+      ctx.fillStyle = sw.active ? "rgba(52, 245, 168, 0.22)" : "rgba(255, 184, 77, 0.12)";
+      ctx.beginPath();
+      ctx.arc(sw.x, sw.y, sw.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = swColor;
+      ctx.font = "bold 10px ui-monospace, monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(sw.label, sw.x, sw.y);
+      ctx.restore();
+    }
+
+    // Draw Energy Puzzles
+    for (const pz of state.energyPuzzles) {
+      const pzColor = pz.solved ? "#34f5a8" : "#38e8ff";
+      ctx.save();
+      ctx.shadowColor = pzColor;
+      ctx.shadowBlur = 18;
+      ctx.strokeStyle = pzColor;
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash(pz.solved ? [] : [6, 4]);
+      ctx.beginPath();
+      ctx.arc(pz.x, pz.y, pz.radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = pz.solved ? "rgba(52, 245, 168, 0.2)" : "rgba(56, 232, 255, 0.1)";
+      ctx.fill();
+      ctx.fillStyle = pzColor;
+      ctx.font = "bold 10px ui-monospace, monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(pz.solved ? "OK" : `${pz.targetOhms}Ω`, pz.x, pz.y);
       ctx.restore();
     }
 
