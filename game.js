@@ -92,6 +92,8 @@
     walls: [],
     movingPlatforms: [],
     doors: [],
+    timedDoors: [],
+    movingObstacles: [],
     keyItems: [],
     hiddenWalls: [],
     switches: [],
@@ -140,6 +142,8 @@
     state.collectedKeys = 0;
     state.switches = [];
     state.energyPuzzles = [];
+    state.timedDoors = [];
+    state.movingObstacles = [];
     if (lvl === 1) {
       state.walls = [
         { x: 165, y: 145, w: 22, h: 170 },
@@ -156,6 +160,12 @@
       ];
       state.hiddenWalls = [
         { x: 165, y: 315, w: 22, h: 120 },
+      ];
+      state.timedDoors = [
+        { x: 280, y: 120, w: 18, h: 120, cycle: 4.0, openDuration: 2.2, phase: 0, open: false },
+      ];
+      state.movingObstacles = [
+        { baseX: 560, baseY: 220, x: 560, y: 220, radius: 13, axis: "y", range: 110, speed: 2.3, phase: 0 },
       ];
       state.exitPoint = { x: canvas.width - 72, y: 125, radius: 22 };
     } else if (lvl === 2) {
@@ -177,6 +187,12 @@
       ];
       state.hiddenWalls = [
         { x: 680, y: 160, w: 22, h: 130 },
+      ];
+      state.timedDoors = [
+        { x: 240, y: 280, w: 18, h: 130, cycle: 3.6, openDuration: 1.8, phase: 1.0, open: false },
+      ];
+      state.movingObstacles = [
+        { baseX: 430, baseY: 160, x: 430, y: 160, radius: 14, axis: "x", range: 120, speed: 2.6, phase: 0.5 },
       ];
       state.exitPoint = { x: canvas.width - 72, y: canvas.height - 95, radius: 22 };
     } else {
@@ -201,6 +217,13 @@
       state.keyItems = [];
       state.hiddenWalls = [
         { x: 460, y: 100, w: 22, h: 130 },
+      ];
+      state.timedDoors = [
+        { x: 300, y: 320, w: 18, h: 120, cycle: 3.5, openDuration: 1.7, phase: 0.5, open: false },
+      ];
+      state.movingObstacles = [
+        { baseX: 540, baseY: 310, x: 540, y: 310, radius: 15, axis: "x", range: 110, speed: 2.8, phase: 0 },
+        { baseX: 670, baseY: 260, x: 670, y: 260, radius: 14, axis: "y", range: 110, speed: 2.4, phase: 1.2 },
       ];
       state.exitPoint = { x: canvas.width - 72, y: 160, radius: 22 };
     }
@@ -483,14 +506,40 @@
       }
     }
 
-    // Wall, Moving Platform & Locked Door collision detection (Circle vs AABB)
+    // Update timed doors
+    for (const td of state.timedDoors) {
+      const t = (state.time + td.phase) % td.cycle;
+      td.open = t < td.openDuration;
+    }
+
+    // Update moving obstacles & check player collision
+    for (const ob of state.movingObstacles) {
+      const offset = Math.sin(state.time * ob.speed + ob.phase) * ob.range;
+      if (ob.axis === "x") ob.x = ob.baseX + offset;
+      else ob.y = ob.baseY + offset;
+
+      if (p.invuln <= 0 && Math.hypot(p.x - ob.x, p.y - ob.y) < p.radius + ob.radius) {
+        p.hp = Math.max(0, p.hp - 20);
+        p.invuln = 0.75;
+        state.shake = 8;
+        state.flashTimer = 0.2;
+        state.flashColor = "#ff4d6d";
+        spawnParticles(p.x, p.y, "#ff4d6d", 14);
+        spawnPopup(p.x, p.y - 14, "-20 HP", "#ff4d6d");
+        playTone(150, 0.16, "sawtooth", 0.09);
+      }
+    }
+
+    // Wall, Moving Platform, Timed Door & Locked Door collision detection (Circle vs AABB)
     if (p.invuln > 0) p.invuln = Math.max(0, p.invuln - dt);
 
     const activeDoors = state.doors.filter((d) => !d.open);
+    const activeTimedDoors = state.timedDoors.filter((td) => !td.open);
     const colliders = [
       ...state.walls.map((w) => ({ ...w, hazardous: false })),
       ...state.movingPlatforms.map((m) => ({ ...m, hazardous: true })),
       ...activeDoors.map((d) => ({ ...d, hazardous: true })),
+      ...activeTimedDoors.map((td) => ({ ...td, hazardous: true })),
     ];
     for (const wall of colliders) {
       const closestX = Math.max(wall.x, Math.min(p.x, wall.x + wall.w));
@@ -839,6 +888,48 @@
       ctx.setLineDash(dist < 95 ? [5, 5] : []);
       ctx.fillRect(hw.x, hw.y, hw.w, hw.h);
       ctx.strokeRect(hw.x, hw.y, hw.w, hw.h);
+      ctx.restore();
+    }
+
+    // Draw Timed Doors
+    for (const td of state.timedDoors) {
+      ctx.save();
+      if (td.open) {
+        ctx.globalAlpha = 0.18;
+        ctx.strokeStyle = "#34f5a8";
+        ctx.setLineDash([4, 6]);
+        ctx.strokeRect(td.x, td.y, td.w, td.h);
+      } else {
+        ctx.fillStyle = "rgba(255, 184, 77, 0.25)";
+        ctx.strokeStyle = "#ffb84d";
+        ctx.lineWidth = 2.2;
+        ctx.shadowColor = "#ffb84d";
+        ctx.shadowBlur = 12;
+        ctx.fillRect(td.x, td.y, td.w, td.h);
+        ctx.strokeRect(td.x, td.y, td.w, td.h);
+      }
+      ctx.restore();
+    }
+
+    // Draw Moving Obstacles (Plasma Hazards)
+    for (const ob of state.movingObstacles) {
+      ctx.save();
+      ctx.translate(ob.x, ob.y);
+      ctx.rotate(state.time * 4);
+      ctx.shadowColor = "#ff4d6d";
+      ctx.shadowBlur = 16;
+      ctx.fillStyle = "#ff4d6d";
+      ctx.beginPath();
+      ctx.arc(0, 0, ob.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#ffd0d8";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-ob.radius, 0);
+      ctx.lineTo(ob.radius, 0);
+      ctx.moveTo(0, -ob.radius);
+      ctx.lineTo(0, ob.radius);
+      ctx.stroke();
       ctx.restore();
     }
 
